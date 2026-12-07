@@ -14,14 +14,32 @@
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Special players: a custom name font and avatar frame.
-  const vipOf = name => /feras/i.test(name || '') ? 'feras' : /supa\s*ahmed/i.test(name || '') ? 'supa' : /sultan|سلطان/i.test(name || '') ? 'sultan' : /(moham+[ae]d|mohd|محمد)\s*(badi|بادي)/i.test(name || '') ? 'mohd' : /bader|بدر/i.test(name || '') ? 'bader' : '';
+  // The uncles. The name has to say so: "Uncle Ali", "uncle yousef", "عمي علي", "خالي محمد". Plain "Ali" is just Ali.
+  // Abdulsalam is tried before Abdulla, and "Mohamed Badi" never gets here: he is matched above.
+  const UNC = '(?:uncle|عمي|العم|عم|خالي|الخال|خال)[\\s._-]*';
+  const UNCLES = [
+    ['abdulsalam', 'abd[aeu]?l?[\\s-]*s+alam|عبد\\s*السلام'],
+    ['abdulla', 'abd[aeu]ll?ah?(?![a-z])|عبد\\s*الله'],
+    ['yousif', 'y(?:ou|u|o)s{1,2}[eiu]f|يوسف'],
+    ['unclemo', 'm[ou]h?am+[ae]d|mohd|محمد'],   // Mohamed, Mohammed, Mohamad, Muhammad…
+    ['ali', 'ali(?![a-z])|علي(?![\u0600-\u06ff])'],
+  ].map(([key, nm]) => [key, new RegExp(UNC + '(?:' + nm + ')', 'i')]);
+  const uncleOf = name => { const u = UNCLES.find(([, re]) => re.test(name)); return u ? u[0] : ''; };
+  const VIP_BADGE = { feras: '👑', supa: '⚡', sultan: '🦅', bader: '🎮', mohd: '💬', mrmr: '🎀', srsr: '💅', naz: '🫡', abdul: '🚨', yousif: '☕', unclemo: '🦖', abdulla: '😴', abdulsalam: '🐢', ali: '🧐' };
+  const vipKey = name => /feras/i.test(name || '') ? 'feras' : /supa\s*ahmed/i.test(name || '') ? 'supa' : /sultan|سلطان/i.test(name || '') ? 'sultan' : /(m[ou]h?am+[ae]d|mohd|محمد)\s*(badi|بادي)/i.test(name || '') ? 'mohd' : /bader|بدر/i.test(name || '') ? 'bader' : /m[ae]?rm[ae]?r|مرمر/i.test(name || '') ? 'mrmr' : /s[ae]?rs[ae]?r|سرسر/i.test(name || '') ? 'srsr' : /(captain|capt|cpt|cap|كابتن|القبطان)\.?[\s._-]*(naz|ناز)/i.test(name || '') ? 'naz' : uncleOf(name || '') || (/^\s*(abdul|عبدول)\s*$/i.test(name || '') ? 'abdul' : '');   // Abdul means just "Abdul", nothing before or after it
+  // Who always has their frame, and who has to be lucky. The seven here are permanent. Anyone else with a special name gets it in about
+  // half the rooms they join. The roll is worked out from the room code and the name, so every phone in the room agrees, and with no frame there is no message.
+  const ALWAYS = new Set(['supa', 'feras', 'bader', 'sultan', 'mohd', 'abdul', 'naz']), LUCK = 0.5;
+  const roll = (code, name) => { let h = 2166136261; for (const ch of code + '|' + name.trim().toLowerCase()) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+  const vipOf = name => { const v = vipKey(name || ''); return !v || ALWAYS.has(v) || roll(S.invite || '', name || '') < LUCK ? v : ''; };
+  const boxCls = name => vipOf(name) === 'supa' ? ' vipbox vipbox-supa' : '';   // the main character gets his own box, not just a frame
   const FERAS_NOTES = [
-    'hey i made this game cuz of you LMAOO thanks alot broski have fun',
-    'good luck in this game and just because your pro im lowering your chances of good cards (im joking)',
-    'damnnn who are you playing this with other than me? or are you playing with me? either good luck',
+    'Hey, I made this game because of you LMAOO. Thanks a lot, broski. Have fun!',
+    "Good luck in this game! And just because you're a pro, I'm lowering your chances of getting good cards. (I'm joking.)",
+    'Damnnn, who are you playing this with other than me? Or are you playing with me? Either way, good luck!',
   ];
 
-  const EGG_NOTE = 'btw you found the easter egg if your name is feras or ahmed you get a special message and a custom frame and font for your name because were tuff like that';
+  const EGG_NOTE = "Btw, you found the easter egg! If your name is Feras or Ahmed, you get a special message and a custom frame and font for your name, because we're tuff like that.";
 
   const S = {
     room: null, game: null, you: null, err: '',
@@ -124,13 +142,96 @@
     ],
     mohd: [
       'hi msg 310 😉',
-      'badi is in the building, everyone else is playing for second ⭐',
+      'badi is in the building, everyone else is playing for second 💬',
       'msg 310 called, it said hit one more time 😉',
       'yo badi, the deck told me it likes you today. the deck lies sometimes',
       'reminder: staying is free, busting is embarrassing',
       'badi pulling a flip 7 today? msg 310 says maybe 😏',
       'welcome back badi, try not to bust in the first three cards this time',
-      'the star frame is yours only. dont let it go to your head ⭐',
+      'the red frame is yours only. dont let it go to your head 💬',
+    ],
+    mrmr: [
+      'mrmr has entered the chat. everyone act normal 💖',
+      'welcome queen! the cards have been told to behave 🎀',
+      'slay first, bank later. actually no, bank first 😂',
+      'the pink heart is yours only. its giving princess ✨',
+      'mrmr, if you bust we blame the boys',
+      'reminder: flipping one more card is not self care 💅',
+    ],
+    srsr: [
+      'srsr is here. the vibe just got better 🦋',
+      'welcome bestie! may your cards be cute and your points be high 💅',
+      'srsr, a flip 7 would look so good on you ✨',
+      'the butterfly says hi. it also says dont bust 🦋',
+      'girl. bank your points. we talked about this 😂',
+      'if the boys win tonight, it was rigged 💅',
+    ],
+    naz: [
+      'captain on deck! everybody stand up 🫡',
+      'welcome captain naz. please steer us away from busting',
+      'this is your captain speaking: expect turbulence after card five',
+      'captain naz is in command. the cards did not get the memo 😂',
+      'a good captain knows when to bank. no pressure 🫡',
+      'all hands ready. the captain wants a flip 7 tonight',
+    ],
+    abdul: [
+      'warning: abdul has entered the game 🚨',
+      'abdul is here. keep a safe distance from his luck',
+      'caution: abdul flips cards like the brakes dont work',
+      'the hazard frame is not decoration, abdul. its a public service 🚨',
+      'everyone stay calm. abdul says he has a plan',
+      'welcome abdul! try to bank at least once tonight 😂',
+    ],
+    // the uncles: a little trolling from their nephew
+    yousif: [
+      'welcome uncle yousif! rule one: if you lose, blame the wifi 😂',
+      'uncle yousif is here. hide the karak before he finishes it ☕',
+      'uncle, a number you already have is NOT your friend. read that twice.',
+      'make the font bigger if you cant see the cards. no excuses later 👓',
+      'if you win we call it luck. if you lose we call it experience 😏',
+      'the kids are winning tonight, uncle yousif. but try, its cute',
+      'one more karak, one more card, one more bust. the uncle yousif special ☕',
+      'special frame, same old luck. welcome back 😂',
+    ],
+    unclemo: [
+      'welcome uncle mohamed! this is a card game, not whatsapp. no good morning roses here 🌹',
+      'uncle mohamed joined. someone show him where the flip button is 😂',
+      'back in your day there was no flip 7. and it shows 🦖',
+      'uncle, every time you say one more card, you bust. every. time. 💥',
+      'its not your turn yet. were just reminding you early so youre ready',
+      'the cards dont respect age, uncle. sorry in advance 😅',
+      'the dinosaur frame is not a coincidence 🦖',
+      'please do not forward this game to 40 groups. just play',
+    ],
+    abdulla: [
+      'welcome uncle abdulla! try not to fall asleep on your turn this time 😴',
+      'uncle abdulla is here. somebody wake him when its his turn ⏰',
+      'playing after lunch is dangerous for you, uncle. the nap is calling',
+      'tip: stop at five cards. yes, we know you wont',
+      'tonight we find out who is smarter, the uncle or the kids 😏',
+      'winning needs focus, uncle. and focus needs tea ☕',
+      'if the screen goes dark its not the game. you fell asleep again',
+      'good news: banking your points works even with your eyes closed 😴',
+    ],
+    abdulsalam: [
+      'welcome uncle abdulsalam! take your time. we always wait for you anyway 🐢',
+      'uncle abdulsalam joined. everyone get your patience ready 😂',
+      'uncle, press the button once. not ten times.',
+      'the turtle only won that race once. dont count on it 🐢',
+      'today you win inshallah. we said that last week too',
+      'if you get lost in the game, call any kid in the house for help 😂',
+      'your frame spins slower than the others. we matched it to your turns 🐢',
+      'no rush uncle. the round only ends when you finally press something',
+    ],
+    ali: [
+      'welcome uncle ali! the expert has arrived. expert at busting 😂',
+      'uncle ali is here. everybody hold your cards tight 🧐',
+      'uncle, dont teach us how to play from last place 😏',
+      'advice from your nephew: stop BEFORE you bust, not after',
+      'reminder: whoever loses pays for dinner 🍽️',
+      'your luck today is excellent, uncle ali. for everyone else 😂',
+      'yes uncle, we know you had a strategy. it didnt work last time either',
+      'the gold frame is for decoration. it does not add points 🧐',
     ],
   };
   const noteKey = name => { const v = vipOf(name); return NOTES[v] ? v : ''; };
@@ -463,7 +564,7 @@
   const pInfo = id => (S.room && S.room.players.find(p => p.id === id)) || { name: '—', avatar: 0, connected: true };
   function avatarHTML(name, idx) {
     const a = AVATARS[idx] || AVATARS[0], v = vipOf(name);
-    return `<span class="av ${v ? 'vip vip-' + v : ''}" style="--h:${a[1]}"><span class="face">${a[0]}</span>${v ? `<span class="badge">${v === 'feras' ? '👑' : v === 'supa' ? '⚡' : v === 'sultan' ? '🦅' : v === 'bader' ? '🎮' : '⭐'}</span>` : ''}</span>`;
+    return `<span class="av ${v ? 'vip vip-' + v : ''}" style="--h:${a[1]}">${v === 'supa' ? '<span class="sp-star2"></span><span class="sp-ring"></span><span class="sp-orb"></span>' : ''}<span class="face">${a[0]}</span>${v ? `<span class="badge">${VIP_BADGE[v] || '⭐'}</span>` : ''}</span>`;
   }
   const nameHTML = (name, suffix = '') => { const v = vipOf(name); return `<span class="nm ${v ? 'vipname vipname-' + v : ''}">${esc(name)}${suffix}</span>`; };
 
@@ -485,7 +586,7 @@
     const isTurn = focusPid(g) === p.id;
     const pick = g.phase === 'choose' && g.chooser.ownerId === S.you && g.chooser.targets.includes(p.id);
     const key = g.round + ':' + p.id;
-    let cls = `seat s-${p.status}`;
+    let cls = `seat s-${p.status}` + boxCls(info.name);
     if (isTurn) cls += ' turn';
     if (pick) cls += ' pick';
     if (!info.connected) cls += ' off';
@@ -533,8 +634,8 @@
 
   function noteHTML() {
     const who = S.noteWho, ar = who === 'sultan';
-    const title = { feras: 'Yo Feras', sultan: 'يا هلا سلطان', mohd: 'Yo Badi' }[who];
-    const icon = { feras: '👑', sultan: '🦅', mohd: '⭐' }[who];
+    const title = { feras: 'Yo Feras', sultan: 'يا هلا سلطان', mohd: 'Yo Badi', mrmr: 'Hiii Mrmr', srsr: 'Hiii Srsr', naz: 'Aye Aye, Captain Naz', abdul: 'Yo Abdul', yousif: 'Yo Uncle Yousif', unclemo: 'Yo Uncle Mohamed', abdulla: 'Yo Uncle Abdulla', abdulsalam: 'Yo Uncle Abdulsalam', ali: 'Yo Uncle Ali' }[who];
+    const icon = VIP_BADGE[who];
     return `<div class="overlay"><div class="modal note"><div class="trophy">${icon}</div><h2 class="vipname vipname-${who}" ${ar ? 'lang="ar" dir="rtl"' : ''}>${title}</h2><p class="notetext" ${ar ? 'lang="ar" dir="rtl"' : ''}>${esc(S.note)}</p><button class="btn primary" style="width:100%" data-act="close">${ar ? 'يلا نلعب' : "Let's play"}</button></div></div>`;
   }
 
@@ -612,7 +713,7 @@
       <p class="tag" style="margin-bottom:14px">Invite your friends, then start when everyone is ready</p>
       <div class="codebox"><small>Room code</small><b>${esc(r.code)}</b></div>
       <div class="row"><button class="btn teal" data-act="copy">Copy invite link</button>${navigator.share ? '<button class="btn ghost" data-act="share">Share…</button>' : ''}</div>
-      <ul class="plist">${r.players.map(p => `<li>${avatarHTML(p.name, p.avatar)}${nameHTML(p.name, p.id === S.you ? ' (you)' : '')}${!p.connected ? '<span class="pill off">Away</span>' : ''}${p.id === r.hostId ? '<span class="pill host">Host</span>' : `<span class="pill ${p.ready ? 'ok' : ''}">${p.ready ? 'Ready' : 'Not ready'}</span>`}</li>`).join('')}</ul>
+      <ul class="plist">${r.players.map(p => `<li class="${boxCls(p.name).trim()}">${avatarHTML(p.name, p.avatar)}${nameHTML(p.name, p.id === S.you ? ' (you)' : '')}${!p.connected ? '<span class="pill off">Away</span>' : ''}${p.id === r.hostId ? '<span class="pill host">Host</span>' : `<span class="pill ${p.ready ? 'ok' : ''}">${p.ready ? 'Ready' : 'Not ready'}</span>`}</li>`).join('')}</ul>
       <div class="field"><span>Your picture</span>${pickerHTML()}</div>
       <div class="opts"><span>Play to</span><span class="seg">${[100, 150, 200, 300].map(t => `<button class="${r.target === t ? 'on' : ''}" ${host ? `data-act="target-score" data-v="${t}"` : 'disabled'}>${t}</button>`).join('')}</span></div>
       ${host ? `<button class="btn primary" style="width:100%" data-act="start" ${allReady ? '' : 'disabled'}>Start game</button>

@@ -391,3 +391,121 @@ body.in-cer #callout { display: none; }
 .cr-row .btn.small { padding: 9px 14px; font-size: .95rem; }
 .cr-row .btn.ghost.small { background: #0c1436; box-shadow: inset 0 0 0 2px #ffffff44; }
 @media (prefers-reduced-motion: reduce) { .cr-scroll img { animation: none; } }
+
+/* ---------- the uncles: one frame each, and one colour each that no other frame uses ---------- */
+.av.vip-yousif, .av.vip-unclemo, .av.vip-abdulla, .av.vip-abdulsalam, .av.vip-ali { margin: 6px; }
+.av.vip-yousif .badge, .av.vip-unclemo .badge, .av.vip-abdulla .badge, .av.vip-abdulsalam .badge, .av.vip-ali .badge { top: -13px; font-size: 14px; }
+/* Yousif: a glass of karak. Tea-brown and cream, with the scalloped edge of a saucer */
+.av.vip-yousif::before { background: conic-gradient(#7a4322, #f5e6c8, #a8683a, #3d1f0d, #d9b38c, #7a4322, #f5e6c8, #a8683a, #3d1f0d, #d9b38c, #7a4322); animation-duration: 7s; inset: -8px; border-radius: 0; clip-path: polygon(50.0% 0.0%, 53.8% 1.6%, 57.0% 5.6%, 59.7% 9.7%, 62.4% 12.0%, 65.9% 11.7%, 70.4% 9.9%, 75.4% 8.6%, 79.4% 9.5%, 81.5% 13.1%, 81.8% 18.2%, 81.5% 23.1%, 82.4% 26.5%, 85.4% 28.3%, 90.1% 29.6%, 94.8% 31.4%, 97.6% 34.5%, 97.2% 38.7%, 94.4% 43.0%, 91.3% 46.7%, 90.0% 50.0%, 91.3% 53.3%, 94.4% 57.0%, 97.2% 61.3%, 97.6% 65.5%, 94.8% 68.6%, 90.1% 70.4%, 85.4% 71.7%, 82.4% 73.5%, 81.5% 76.9%, 81.8% 81.8%, 81.5% 86.9%, 79.4% 90.5%, 75.4% 91.4%, 70.4% 90.1%, 65.9% 88.3%, 62.4% 88.0%, 59.7% 90.3%, 57.0% 94.4%, 53.8% 98.4%, 50.0% 100.0%, 46.2% 98.4%, 43.0% 94.4%, 40.3% 90.3%, 37.6% 88.0%, 34.1% 88.3%, 29.6% 90.1%, 24.6% 91.4%, 20.6% 90.5%, 18.5% 86.9%, 18.2% 81.8%, 18.5% 76.9%, 17.6% 73.5%, 14.6% 71.7%, 9.9% 70.4%, 5.2% 68.6%, 2.4% 65.5%, 2.8% 61.3%, 5.6% 57.0%, 8.7% 53.3%, 10.0% 50.0%, 8.7% 46.7%, 5.6% 43.0%, 2.8% 38.7%, 2.4% 34.5%, 5.2% 31.4%, 9.9% 29.6%, 14.6% 28.3%, 17.6% 26.5%, 18.5% 23.1%, 18.2% 18.2%, 18.5% 13.1%, 20.6% 9.5%, 24.6% 8.6%, 29.6% 9.9%, 34.1% 11.7%, 37.6% 12.0%, 40.3% 9.7%, 43.0% 5.6%, 46.2% 1.6%); }
+.av.vip-yousif::after { background: #a8683a; }
+.av.vip-yousif .badge { animation: steam 2.4s ease-in-out infinite; }
+.vipname-yousif { font-family: Bangers, Impact, "Arial Black", sans-serif; font-weight: 400 !important; letter-spacing: .07em; font-size: 1.12em; background-image: linear-gradient(90deg, #d9a066, #fff3dc, #b9773f, #d9a066); filter: drop-shadow(0 1px 0 #2a1407) drop-shadow(0 0 5px #a8683a88); }
+/* Mohamed: a dinosaur. Acid lime and black, a ring of spines turning backwards */
+.av.vip-unclemo::before { background: conic-gradient(#b6ff00, #0d1a00, #e4ff8a, #5fbf00, #0d1a00, #b6ff00, #f0ffb0, #5fbf00, #0d1a00, #b6ff00); animation-duration: 4s; animation-direction: reverse; inset: -9px; border-radius: 0; clip-path: polygon(50.0% 0.0%, 58.5% 13.0%, 71.7% 5.0%, 73.7% 20.3%, 89.1% 18.8%, 84.2% 33.5%, 98.7% 38.9%, 88.0% 50.0%, 98.7% 61.1%, 84.2% 66.5%, 89.1% 81.2%, 73.7% 79.7%, 71.7% 95.0%, 58.5% 87.0%, 50.0% 100.0%, 41.5% 87.0%, 28.3% 95.0%, 26.3% 79.7%, 10.9% 81.2%, 15.8% 66.5%, 1.3% 61.1%, 12.0% 50.0%, 1.3% 38.9%, 15.8% 33.5%, 10.9% 18.8%, 26.3% 20.3%, 28.3% 5.0%, 41.5% 13.0%); }
+.av.vip-unclemo::after { background: #8fe000; }
+.av.vip-unclemo .badge { animation: stomp 1.1s steps(2, end) infinite; }
+.vipname-unclemo { font-family: "Russo One", "Arial Black", Tahoma, sans-serif; font-weight: 400 !important; letter-spacing: .04em; background-image: linear-gradient(90deg, #b6ff00, #f0ffb0, #6fd100, #b6ff00); filter: drop-shadow(0 0 6px #8fe00088) drop-shadow(0 1px 0 #0d1a00); }
+/* Abdulla: fast asleep. Soft lavender, one pale moon going round it slowly, and a badge that snores */
+.av.vip-abdulla::before { background: conic-gradient(#b9a4ff 0 60%, #e2d8ff 72%, #ffffff 82%, #fff6c9 88%, #ffffff 93%, #cdbcff 97%, #b9a4ff); animation-duration: 9s; inset: -7px; }
+.av.vip-abdulla::after { background: #b9a4ff; opacity: .75; animation: doze 4.5s ease-in-out infinite; }
+.av.vip-abdulla .badge { animation: snore 3s ease-in-out infinite; transform-origin: 50% 100%; }
+.vipname-abdulla { font-family: Fredoka, ui-rounded, "Segoe UI", sans-serif; font-weight: 700 !important; font-style: italic; letter-spacing: .12em; background-image: linear-gradient(90deg, #cdbcff, #ffffff, #a58bff, #cdbcff); animation-duration: 7s; filter: drop-shadow(0 0 6px #b9a4ff88) drop-shadow(0 1px 0 #24164d); }
+/* Abdulsalam: a sea turtle. An eight-sided shell in ocean blue, turning slower than anyone else's frame */
+.av.vip-abdulsalam::before { background: conic-gradient(#1e6bff, #9fd0ff, #0a2a8a, #4fa3ff, #1e6bff, #9fd0ff, #0a2a8a, #4fa3ff, #1e6bff); animation-duration: 16s; inset: -8px; border-radius: 0; clip-path: polygon(96.2% 69.1%, 69.1% 96.2%, 30.9% 96.2%, 3.8% 69.1%, 3.8% 30.9%, 30.9% 3.8%, 69.1% 3.8%, 96.2% 30.9%); }
+.av.vip-abdulsalam::after { background: #2a7fff; }
+.av.vip-abdulsalam { box-shadow: inset 0 -3px 0 #0003, 0 0 0 2px #0a2a8a; }
+.av.vip-abdulsalam .badge { animation: plod 5s linear infinite; }
+.vipname-abdulsalam { font-family: Fredoka, ui-rounded, "Segoe UI", sans-serif; font-weight: 700 !important; letter-spacing: .05em; background-image: linear-gradient(90deg, #4fa3ff, #cfe6ff, #1e6bff, #4fa3ff); animation-duration: 9s; filter: drop-shadow(0 0 5px #2a7fff88) drop-shadow(0 1px 0 #051a55); }
+/* Ali: the expert. Silver and black like a dinner jacket, square-shouldered, with a monocle */
+.av.vip-ali::before { background: conic-gradient(#f2f4f8, #15161a, #b9c0cc, #15161a, #ffffff, #15161a, #b9c0cc, #15161a, #f2f4f8); animation-duration: 5s; inset: -8px; border-radius: 30%; }
+.av.vip-ali::after { background: #cfd6e4; border-radius: 30%; opacity: .7; }
+.av.vip-ali { box-shadow: inset 0 -3px 0 #0003, 0 0 0 2px #15161a; }
+.av.vip-ali .badge { left: auto; right: -9px; top: -11px; translate: none; animation: ponder 3.2s ease-in-out infinite; }
+.vipname-ali { font-family: Orbitron, "Lucida Console", monospace; font-weight: 900 !important; letter-spacing: .08em; font-size: .92em; text-transform: uppercase; background-image: linear-gradient(90deg, #e9edf5, #ffffff, #8e97a8, #e9edf5); filter: drop-shadow(0 1px 0 #000) drop-shadow(0 0 5px #cfd6e466); }
+@keyframes steam { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-3px) rotate(6deg); } }
+@keyframes stomp { 0% { transform: translateY(0) rotate(-8deg); } 100% { transform: translateY(-2px) rotate(8deg); } }
+@keyframes snore { 0%, 100% { transform: scale(.85); opacity: .75; } 50% { transform: scale(1.2); opacity: 1; } }
+@keyframes doze { 0%, 100% { opacity: .35; } 50% { opacity: .85; } }
+@keyframes plod { 0% { transform: translateX(-5px); } 50% { transform: translateX(5px); } 100% { transform: translateX(-5px); } }
+@keyframes ponder { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(-16deg); } 90% { transform: rotate(10deg); } }
+@media (prefers-reduced-motion: reduce) { .av.vip-abdulla::after, .av.vip-yousif .badge, .av.vip-unclemo .badge, .av.vip-abdulla .badge, .av.vip-abdulsalam .badge, .av.vip-ali .badge { animation: none; } }
+
+/* ---------- SUPA Ahmed, the main character: a frame with moving parts, a name that crackles, and a box of his own ---------- */
+.av.vip-supa { margin: 9px; }
+.av.vip-supa::after { background: conic-gradient(#22e0ff, #ff3df2, #7a5cff, #22e0ff); inset: -10px; filter: blur(9px); opacity: 1; animation: spin 3s linear infinite, supapulse 1.6s ease-in-out infinite; }
+.av.vip-supa .sp-star2 { position: absolute; inset: -12px; z-index: -1; clip-path: polygon(50% 0, 62% 12%, 79% 9%, 82% 26%, 97% 33%, 90% 50%, 97% 67%, 82% 74%, 79% 91%, 62% 88%, 50% 100%, 38% 88%, 21% 91%, 18% 74%, 3% 67%, 10% 50%, 3% 33%, 18% 26%, 21% 9%, 38% 12%); background: conic-gradient(#ff3df2, #b6fff9, #7a5cff, #22e0ff, #ff3df2); opacity: .5; animation: spin 5s linear infinite; }   /* a second star behind the first, turning the other way */
+.av.vip-supa::before { z-index: -1; }
+.av.vip-supa .sp-ring { position: absolute; inset: -3px; z-index: -1; border-radius: 50%; border: 2px solid #eaffff; box-shadow: 0 0 6px #22e0ff, inset 0 0 6px #ff3df2; animation: supapulse 1.6s ease-in-out infinite; }
+.av.vip-supa .sp-orb { position: absolute; inset: -14px; z-index: 1; border-radius: 50%; pointer-events: none; animation: spin 2.2s linear infinite; filter: drop-shadow(0 0 3px #fff);
+  background: radial-gradient(circle at 50% 3px, #fff 0 2.5px, transparent 3.2px), radial-gradient(circle at 50% calc(100% - 3px), #ff3df2 0 2.5px, transparent 3.2px), radial-gradient(circle at 3px 50%, #22e0ff 0 2px, transparent 2.7px); }   /* three sparks in orbit */
+.av.vip-supa .badge { bottom: -9px; right: -10px; font-size: 16px; animation: supazap 1.9s steps(1, end) infinite; filter: drop-shadow(0 0 4px #ffe600) drop-shadow(0 1px 1px #000a); }
+.vipname-supa { font-size: 1em; animation: shine 2.2s linear infinite, supacrackle 3.1s steps(1, end) infinite; }
+@keyframes supapulse { 0%, 100% { scale: 1; opacity: .85; } 50% { scale: 1.08; opacity: 1; } }
+@keyframes supazap { 0%, 100% { transform: none; opacity: 1; } 6% { transform: scale(1.35) rotate(-12deg); } 12% { transform: none; } 52% { opacity: .35; } 56% { opacity: 1; transform: scale(1.2) rotate(10deg); } 62% { transform: none; } }
+@keyframes supacrackle { 0%, 100% { filter: drop-shadow(0 0 6px #22e0ff88); } 44% { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 12px #22e0ff); } 47% { filter: drop-shadow(0 0 6px #22e0ff88); } 80% { filter: drop-shadow(-1px 0 0 #ff3df2) drop-shadow(1px 0 0 #22e0ff) drop-shadow(0 0 10px #ff3df2); } 84% { filter: drop-shadow(0 0 6px #22e0ff88); } }
+/* the box: a border the colours run round, a dark panel with a sheen crossing it, and a tag on the corner */
+.seat.vipbox-supa, .plist li.vipbox-supa { position: relative; isolation: isolate; border: 2px solid transparent;
+  background: linear-gradient(155deg, #0e1b52, #1c0f47 55%, #340f4a) padding-box, linear-gradient(90deg, #22e0ff, #7a5cff, #ff3df2, #22e0ff, #7a5cff, #ff3df2, #22e0ff) border-box; background-size: auto, 200% 100%;
+  animation: supaflow 3s linear infinite, supaglow 2.6s ease-in-out infinite; }
+.seat.vipbox-supa::before, .plist li.vipbox-supa::before { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; pointer-events: none;
+  background: linear-gradient(105deg, transparent 42%, #ffffff26 50%, transparent 58%), repeating-linear-gradient(115deg, transparent 0 13px, #22e0ff10 13px 14px), radial-gradient(120px 70px at 100% 0, #ff3df233, transparent 70%), radial-gradient(120px 70px at 0 100%, #22e0ff2e, transparent 70%);
+  background-size: 260% 100%, auto, auto, auto; animation: supasheen 3.4s linear infinite; }
+.seat.vipbox-supa::after, .plist li.vipbox-supa::after { content: "MC ⚡"; position: absolute; top: -10px; right: 12px; z-index: 2; font: 900 .6rem/1 Orbitron, "Lucida Console", monospace; letter-spacing: .14em; padding: 4px 8px 3px; border-radius: 999px; color: #0b0620;
+  background: linear-gradient(90deg, #22e0ff, #b6fff9, #ff3df2); box-shadow: 0 0 10px #22e0ffaa, 0 2px 0 #0006; }
+/* what is happening to him still has to read: his turn, being picked, frozen, banked, the bust shake */
+.seat.vipbox-supa.s-stayed { border-color: #2ee6c5; }
+.seat.vipbox-supa.s-frozen { border-color: var(--ice); background: linear-gradient(160deg, #24406e, var(--panel) 70%); }
+.seat.vipbox-supa.turn { border-color: var(--yellow); animation: supaflow 3s linear infinite; box-shadow: 0 0 0 3px #ffd23f55, 0 0 34px #ffd23f44, 0 0 18px #22e0ff66; }
+.seat.vipbox-supa.pick { border-color: var(--pink); animation: pulse 1s infinite, supaflow 3s linear infinite; }
+.seat.vipbox-supa.just-bust { animation: shake .5s, supaflow 3s linear infinite; }
+@keyframes supaflow { to { background-position: 0 0, 100% 0; } }
+@keyframes supaglow { 0%, 100% { box-shadow: 0 0 10px #22e0ff66, 0 0 24px #7a5cff40; } 50% { box-shadow: 0 0 16px #ff3df277, 0 0 32px #22e0ff4d; } }
+@keyframes supasheen { from { background-position: 130% 0, 0 0, 0 0, 0 0; } to { background-position: -130% 0, 0 0, 0 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .av.vip-supa::after, .av.vip-supa .sp-star2, .av.vip-supa .sp-ring, .av.vip-supa .sp-orb, .av.vip-supa .badge, .vipname-supa, .seat.vipbox-supa, .plist li.vipbox-supa, .seat.vipbox-supa::before, .plist li.vipbox-supa::before { animation: none; } }
+
+/* ---------- Captain Naz: an officer's shield. Navy, white and gold bars march across it. It does not spin; it stands to attention ---------- */
+.av.vip-naz { margin: 9px 8px 11px; box-shadow: inset 0 -3px 0 #0003, 0 0 0 2px #ffd23f; }
+.av.vip-naz::before { inset: -9px -8px -12px; border-radius: 0; clip-path: polygon(50% 0, 100% 11%, 100% 56%, 82% 82%, 50% 100%, 18% 82%, 0 56%, 0 11%);
+  background: repeating-linear-gradient(120deg, #0b1f4d 0 9px, #ffffff 9px 12px, #0b1f4d 12px 15px, #ffd23f 15px 20px); background-size: 46.188px 80px; animation: capmarch 1.8s linear infinite; }
+.av.vip-naz::after { background: #9fb6ff; inset: -7px; }
+.av.vip-naz .badge { top: -14px; font-size: 15px; animation: salute 3.4s ease-in-out infinite; transform-origin: 50% 90%; }
+.vipname-naz { font-family: "Russo One", "Arial Black", Tahoma, sans-serif; font-weight: 400 !important; letter-spacing: .06em; text-transform: uppercase; font-size: .95em; background-image: linear-gradient(90deg, #ffffff, #9fb6ff, #ffd23f, #ffffff); filter: drop-shadow(0 1px 0 #0b1f4d) drop-shadow(0 0 5px #5f7fe088); }
+/* ---------- Abdul: a warning sign. A yellow and black diamond with hazard stripes crawling across it, and a siren on top ---------- */
+.av.vip-abdul { margin: 12px; box-shadow: inset 0 -3px 0 #0003, 0 0 0 3px #111, 0 0 0 5px #ffd800; }
+.av.vip-abdul::before { inset: -13px; border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: repeating-linear-gradient(135deg, #ffd800 0 8px, #111 8px 16px); background-size: 45.255px 45.255px; animation: hazard 1.3s linear infinite; }
+.av.vip-abdul::after { background: #ffd800; inset: -8px; opacity: .55; animation: doze 1.3s ease-in-out infinite; }
+.av.vip-abdul .badge { top: -17px; font-size: 14px; animation: siren .9s steps(1, end) infinite; }
+.vipname-abdul { font-family: Bangers, Impact, "Arial Black", sans-serif; font-weight: 400 !important; letter-spacing: .08em; font-size: 1.14em; background-image: linear-gradient(90deg, #ffd800, #fffbd0, #ffb300, #ffd800); filter: drop-shadow(0 1px 0 #000) drop-shadow(1px 0 0 #000) drop-shadow(0 0 5px #ffd80066); }
+/* both sit the face on a plain disc, so it reads against the stripes */
+.av.vip-naz .face::before, .av.vip-abdul .face::before { content: ""; position: absolute; inset: 0; border-radius: 50%; z-index: -1; }
+.av.vip-naz .face::before { background: radial-gradient(circle at 35% 30%, #1d3a86, #0b1f4d); box-shadow: 0 0 0 2px #ffd23f; }
+.av.vip-abdul .face::before { background: radial-gradient(circle at 35% 30%, #3a3a3a, #111); box-shadow: 0 0 0 2px #ffd800; }
+@keyframes capmarch { to { background-position: 46.188px 0; } }
+@keyframes hazard { to { background-position: 45.255px 0; } }
+@keyframes salute { 0%, 62%, 100% { transform: none; } 72% { transform: rotate(-14deg) translateY(-2px); } 86% { transform: rotate(-14deg) translateY(-2px); } }
+@keyframes siren { 0% { filter: drop-shadow(0 0 5px #ff2a2a) drop-shadow(0 1px 1px #000a); } 50% { filter: drop-shadow(0 0 5px #2a6bff) drop-shadow(0 1px 1px #000a) hue-rotate(200deg); } }
+@media (prefers-reduced-motion: reduce) { .av.vip-naz::before, .av.vip-abdul::before, .av.vip-abdul::after, .av.vip-naz .badge, .av.vip-abdul .badge { animation: none; } }
+
+/* ---------- Mrmr and Srsr: the girly pops. A heart and a butterfly, cursive names, sparkles ---------- */
+.vipname-mrmr, .vipname-srsr { font-family: Pacifico, "Segoe Script", "Brush Script MT", cursive; font-weight: 400 !important; font-size: 1.12em; letter-spacing: .02em; padding: 0 4px 2px 1px; }
+.vipname-mrmr::after, .vipname-srsr::after { content: " \2661"; font-family: Fredoka, sans-serif; font-size: .8em; }
+.av.vip-mrmr .face::before, .av.vip-srsr .face::before { content: ""; position: absolute; inset: 0; border-radius: 50%; z-index: -1; box-shadow: 0 0 0 2px #fff; }
+.av.vip-mrmr .badge::after, .av.vip-srsr .badge::after { content: "✨"; position: absolute; left: 21px; top: 33px; font-size: 11px; animation: twinkle 1.5s ease-in-out infinite; }
+/* Mrmr: a heart. Hot pink into white, beating, with a bow on top */
+.av.vip-mrmr { margin: 9px 11px 14px; }
+.av.vip-mrmr::before { inset: -9px -11px -14px; border-radius: 0; clip-path: polygon(50.0% 23.8%, 50.1% 22.4%, 51.1% 18.4%, 53.6% 12.9%, 57.9% 7.2%, 64.0% 2.5%, 71.6% 0.0%, 79.8% 0.4%, 87.6% 3.9%, 94.2% 10.1%, 98.5% 18.1%, 100.0% 27.3%, 98.5% 36.7%, 94.2% 45.9%, 87.6% 54.6%, 79.8% 62.9%, 71.6% 70.6%, 64.0% 78.0%, 57.9% 84.9%, 53.6% 91.0%, 51.1% 95.8%, 50.1% 98.9%, 50.0% 100.0%, 49.9% 98.9%, 48.9% 95.8%, 46.4% 91.0%, 42.1% 84.9%, 36.0% 78.0%, 28.4% 70.6%, 20.2% 62.9%, 12.4% 54.6%, 5.8% 45.9%, 1.5% 36.7%, 0.0% 27.3%, 1.5% 18.1%, 5.8% 10.1%, 12.4% 3.9%, 20.2% 0.4%, 28.4% 0.0%, 36.0% 2.5%, 42.1% 7.2%, 46.4% 12.9%, 48.9% 18.4%, 49.9% 22.4%); background: linear-gradient(90deg, #ff2d95, #ff8ac6, #ffffff, #ff5fb0, #ff2d95, #ff8ac6, #ffffff, #ff5fb0, #ff2d95); background-size: 200% 100%; animation: heartbeat 1.3s ease-in-out infinite, shine 3s linear infinite; }
+.av.vip-mrmr::after { background: #ff5fb0; inset: -9px; }
+.av.vip-mrmr .face::before { background: radial-gradient(circle at 35% 30%, #fff, #ffd0e6); }
+.av.vip-mrmr .badge { top: -12px; font-size: 15px; }
+.vipname-mrmr { background-image: linear-gradient(90deg, #ff5fb0, #ffffff, #ff2d95, #ff5fb0); filter: drop-shadow(0 0 6px #ff2d9599) drop-shadow(0 1px 0 #5a0030); }
+/* Srsr: a butterfly in cotton-candy colours, and the wings flap */
+.av.vip-srsr { margin: 9px 17px 10px; }
+.av.vip-srsr::before { inset: -10px -17px -11px; border-radius: 0; clip-path: polygon(50% 26%, 56% 18%, 63% 8%, 73% 2%, 85% 1%, 94% 6%, 99% 17%, 99% 30%, 94% 42%, 86% 50%, 80% 53%, 88% 57%, 93% 66%, 93% 78%, 88% 89%, 79% 96%, 69% 97%, 60% 91%, 54% 80%, 50% 70%, 46% 80%, 40% 91%, 31% 97%, 21% 96%, 12% 89%, 7% 78%, 7% 66%, 12% 57%, 20% 53%, 14% 50%, 6% 42%, 1% 30%, 1% 17%, 6% 6%, 15% 1%, 27% 2%, 37% 8%, 44% 18%); background: linear-gradient(90deg, #7fd0ff, #c9a7ff, #ff9fd6, #ffffff, #7fd0ff, #c9a7ff, #ff9fd6, #ffffff, #7fd0ff); background-size: 200% 100%; animation: flap 1.1s ease-in-out infinite, shine 4s linear infinite; }
+.av.vip-srsr::after { background: #c9a7ff; inset: -8px; }
+.av.vip-srsr .face::before { background: radial-gradient(circle at 35% 30%, #fff, #e9dcff); }
+.av.vip-srsr .badge { top: -14px; font-size: 14px; animation: steam 2.2s ease-in-out infinite; }
+.vipname-srsr { background-image: linear-gradient(90deg, #7fd0ff, #ffffff, #c9a7ff, #ff9fd6, #7fd0ff); filter: drop-shadow(0 0 6px #9f8bff99) drop-shadow(0 1px 0 #2a1a5a); }
+@keyframes heartbeat { 0%, 56%, 100% { scale: 1; } 14% { scale: 1.12; } 28% { scale: 1; } 42% { scale: 1.08; } }
+@keyframes flap { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(.7); } }
+@keyframes twinkle { 0%, 100% { transform: scale(.5) rotate(0); opacity: .4; } 50% { transform: scale(1.15) rotate(20deg); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .av.vip-mrmr::before, .av.vip-srsr::before, .av.vip-mrmr .badge::after, .av.vip-srsr .badge::after, .av.vip-srsr .badge { animation: none; } }
