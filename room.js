@@ -15,6 +15,9 @@ const AVATARS = 12;
 const cleanAvatar = v => { const n = Math.floor(Number(v)); return n >= 0 && n < AVATARS ? n : 0; };
 const tx = (conn, msg) => { try { if (conn) conn.send(JSON.stringify(msg)); } catch (e) {} };
 
+// Running time of the award scenes that are longer than the usual 8 seconds, in ms. Keep in step with `dur` in public/awards.js.
+const AWARD_RUN = { gambler: 9000, nerd: 9000, unluckiest: 12600, champion: 10800, sniper: 9000, kingslayer: 9600, mastermind: 11400, wall: 10800, thief: 10500 };
+
 class Room {
   constructor(code, opts = {}) {
     this.code = code;
@@ -89,10 +92,11 @@ class Room {
     if (n) this.cerTimer = setTimeout(() => this.nextAward(), this.leadMs);
   }
 
-  // The champion's scene runs longer than the others.
+  // Each award stays up for as long as its scene runs, plus a moment to read the result. Most scenes run 8 seconds; the ones listed in
+  // AWARD_RUN run longer. Scaled by awardMs, so a test that shortens the ceremony shortens every award by the same amount.
   awardLen() {
     const a = (this.game.awards || [])[this.ceremony.idx];
-    return this.awardMs * (a && a.key === 'champion' ? 1.3 : 1);
+    return Math.round(this.awardMs * ((AWARD_RUN[a && a.key] || 8000) + 1500) / 9500);
   }
 
   nextAward() {
