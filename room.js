@@ -24,9 +24,11 @@ class Room {
     this.opts = opts;
     this.stepMs = opts.stepMs == null ? 950 : opts.stepMs;   // pause between automatic flips
     this.awayMs = opts.awayMs == null ? 20000 : opts.awayMs; // grace before a disconnected player is auto-played
+    this.nopeMs = opts.nopeMs == null ? 8000 : opts.nopeMs;   // how long a player has to answer with a Nope (Chaos)
     this.players = [];
     this.hostId = null;
     this.target = 200;
+    this.chaos = false;      // Chaos mode, chosen by the host in the lobby
     this.game = null;
     this.stepTimer = null;
     this.awayTimer = null;
@@ -39,7 +41,7 @@ class Room {
 
   snapshot() {
     return {
-      code: this.code, hostId: this.hostId, target: this.target,
+      code: this.code, hostId: this.hostId, target: this.target, chaos: this.chaos,
       players: this.players.map(p => ({ id: p.id, token: p.token, name: p.name, avatar: p.avatar || 0, ready: p.ready, left: !!p.left })),
       game: this.game ? this.game.dump() : null,
       ceremony: this.ceremony,
@@ -48,7 +50,7 @@ class Room {
 
   static restore(d, opts) {
     const r = new Room(d.code, opts);
-    r.hostId = d.hostId; r.target = d.target;
+    r.hostId = d.hostId; r.target = d.target; r.chaos = !!d.chaos;
     r.players = d.players.map(p => ({ ...p, connected: false, conn: null }));
     r.game = d.game ? Game.load(d.game) : null;
     r.ceremony = d.ceremony || null;
@@ -60,11 +62,14 @@ class Room {
   broadcast() {
     const base = {
       t: 'state',
-      room: { code: this.code, hostId: this.hostId, target: this.target, players: this.players.map(p => ({ id: p.id, name: p.name, avatar: p.avatar || 0, ready: p.ready, again: !!p.again, connected: p.connected })),
+      room: { code: this.code, hostId: this.hostId, target: this.target, chaos: this.chaos, players: this.players.map(p => ({ id: p.id, name: p.name, avatar: p.avatar || 0, ready: p.ready, again: !!p.again, connected: p.connected })),
         ceremony: this.ceremony ? { idx: this.ceremony.idx, n: this.ceremony.n, done: this.ceremony.done, elapsed: Date.now() - this.ceremony.at } : null },
-      game: this.game ? this.game.view() : null,
     };
-    for (const p of this.players) if (p.conn) tx(p.conn, { ...base, you: p.id });
+    // In a Chaos game every player gets their own view (their hand and their Peek are private). Views are built first, then sent together,
+    // so everyone hears at the same moment.
+    const g = this.game, shared = g && !g.chaos ? g.view(null) : null;
+    const out = this.players.filter(p => p.conn).map(p => [p.conn, { ...base, game: g ? shared || g.view(p.id) : null, you: p.id }]);
+    for (const [conn, msg] of out) tx(conn, msg);
     this.touched = Date.now();
     if (this.opts.onSave) this.opts.onSave(this.snapshot());
   }
@@ -134,6 +139,13 @@ class Room {
     const pid = g.current();
     if (!pid) return;
     const pl = this.players.find(p => p.id === pid);
+    if (g.phase === 'nope') {   // a Nope has to be answered quickly, whoever it is; no answer lets the card happen
+      this.awayTimer = setTimeout(() => {
+        this.awayTimer = null;
+        if (this.game === g && g.phase === 'nope' && g.current() === pid && g.answerNope(pid, false)) this.pump();
+      }, pl && pl.connected ? this.nopeMs : 1200);
+      return;
+    }
     if (pl && pl.connected) return;
     this.awayTimer = setTimeout(() => {
       this.awayTimer = null;
@@ -220,15 +232,23 @@ class Room {
         if (g || this.hostId !== pl.id) return;
         const t = Number(m.target);
         if ([100, 150, 200, 300].includes(t)) this.target = t;
+        if (m.mode === 'chaos' || m.mode === 'classic') this.chaos = m.mode === 'chaos';
         return this.broadcast();
       }
       case 'start':
         if (g || this.hostId !== pl.id) return;
         if (this.players.length < 2) return tx(conn, { t: 'error', msg: 'You need at least 2 players.' });
         if (this.players.some(p => p.id !== this.hostId && !p.ready)) return tx(conn, { t: 'error', msg: 'Everyone needs to be ready first.' });
-        this.game = new Game(this.players.map(p => ({ id: p.id, name: p.name })), { target: this.target });
+        this.game = new Game(this.players.map(p => ({ id: p.id, name: p.name })), { target: this.target, chaos: this.chaos });
         this.game.startRound();
         return this.pump();
+      case 'play': {   // a Chaos card from the hand
+        if (!g) return;
+        const num = v => (Number.isInteger(v) ? v : null);
+        if (g.play(pl.id, String(m.k), { pid: m.pid == null ? null : String(m.pid), take: num(m.take), give: num(m.give), v: num(m.v), item: m.item === 'second' ? 'second' : num(m.item) })) this.pump();
+        return;
+      }
+      case 'nope': if (g && g.answerNope(pl.id, !!m.yes)) this.pump(); return;
       case 'hit': if (g && g.hit(pl.id)) this.pump(); return;
       case 'stay': if (g && g.stay(pl.id)) this.pump(); return;
       case 'target': if (g && g.choose(pl.id, String(m.pid))) this.pump(); return;

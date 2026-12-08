@@ -2,8 +2,13 @@
 // Flip 7 rules engine. Pure game logic, no networking.
 // Deck (94): numbers 0-12 (one 0, then N copies of each N), +2 +4 +6 +8 +10, x2,
 // 3x Freeze, 3x Flip Three, 3x Second Chance.
+// Chaos mode adds twenty Chaos cards. They go to a hidden hand (two at most, for the round) instead of the table:
+// Peek and Burn leave it your move, Dodge, Swap, Steal and Force use your turn, and Nope answers a Freeze,
+// Flip Three, Swap, Steal or Force that another player aims at you.
+const CHAOS = { peek: 3, dodge: 3, swap: 3, burn: 2, steal: 3, force: 3, nope: 3 };
+const CHAOS_NAME = { peek: 'Peek', dodge: 'Dodge', swap: 'Swap', burn: 'Burn', steal: 'Steal', force: 'Force', nope: 'Nope', freeze: 'Freeze', flip3: 'Flip Three' };
 
-function buildDeck() {
+function buildDeck(chaos) {
   const d = [];
   let id = 1;
   d.push({ id: id++, k: 'num', v: 0 });
@@ -11,6 +16,7 @@ function buildDeck() {
   for (const v of [2, 4, 6, 8, 10]) d.push({ id: id++, k: 'mod', v });
   d.push({ id: id++, k: 'x2' });
   for (const a of ['freeze', 'flip3', 'second']) for (let i = 0; i < 3; i++) d.push({ id: id++, k: a });
+  if (chaos) for (const v of Object.keys(CHAOS)) for (let i = 0; i < CHAOS[v]; i++) d.push({ id: id++, k: 'chaos', v });
   return d;
 }
 
@@ -26,6 +32,7 @@ function cardName(c) {
   if (c.k === 'num') return String(c.v);
   if (c.k === 'mod') return '+' + c.v;
   if (c.k === 'x2') return 'x2';
+  if (c.k === 'chaos') return CHAOS_NAME[c.v];
   if (c.k === 'freeze') return 'Freeze';
   if (c.k === 'flip3') return 'Flip Three';
   return 'Second Chance';
@@ -44,13 +51,14 @@ class Game {
   constructor(players, opts = {}) {
     this.rng = opts.rng || Math.random;
     this.target = opts.target || 200;
+    this.chaos = !!opts.chaos;
     this.players = players.map(p => ({
       id: p.id, name: p.name, total: 0,
-      nums: [], mods: [], acts: [], bustCard: null, status: 'active', flip7: false, roundScore: null,
+      nums: [], mods: [], acts: [], hand: [], bustCard: null, status: 'active', flip7: false, roundScore: null,
       // Tracked all game long; the end-of-game awards are chosen from these.
-      stats: { hits: 0, stays: 0, riskyHits: 0, riskySurvived: 0, busts: 0, earlyBusts: 0, lost: 0, saves: 0, flip7s: 0, mods: 0, frozen: 0, ranks: [], gaps: [], rounds: [] },
+      stats: { hits: 0, stays: 0, riskyHits: 0, riskySurvived: 0, busts: 0, earlyBusts: 0, lost: 0, saves: 0, flip7s: 0, mods: 0, frozen: 0, ranks: [], gaps: [], rounds: [], chaos: 0, nopes: 0, steals: 0, snipes: 0 },
     }));
-    this.deck = opts.deck || shuffle(buildDeck(), this.rng);
+    this.deck = opts.deck || shuffle(buildDeck(this.chaos), this.rng);
     this.discard = [];
     this.round = 0;
     this.dealer = -1;
@@ -65,6 +73,9 @@ class Game {
     this.hitBy = null;
     this.uid = 0;
     this.lastDraw = null;
+    this.peek = null;      // who is looking at the top card of the deck (Chaos)
+    this.cast = null;      // the last Chaos card played, for the clients' banner
+    this.forced = null;    // a Force in flight: who made whom hit
     this.seq = 0;
     this.log = [];
   }
@@ -78,9 +89,9 @@ class Game {
     if (this.phase !== 'idle' && this.phase !== 'roundEnd') return false;
     const n = this.players.length;
     for (const p of this.players) {
-      this.discard.push(...p.nums, ...p.mods, ...p.acts);
+      this.discard.push(...p.nums, ...p.mods, ...p.acts, ...p.hand);
       if (p.bustCard) this.discard.push(p.bustCard);
-      p.nums = []; p.mods = []; p.acts = []; p.bustCard = null;
+      p.nums = []; p.mods = []; p.acts = []; p.hand = []; p.bustCard = null;
       p.status = 'active'; p.flip7 = false; p.roundScore = null;
     }
     this.round++;
@@ -93,18 +104,25 @@ class Game {
     this.flip7By = null;
     this.outOfCards = false;
     this.lastDraw = null;
+    this.peek = null; this.forced = null;
     this.phase = 'auto';
     this.say('round', `Round ${this.round} — ${this.players[this.dealer].name} deals`, this.players[this.dealer].id);
     return true;
   }
 
+  // Make sure there is a card to take: when the deck is empty the discards are shuffled back in.
+  refill() {
+    if (this.deck.length) return true;
+    if (!this.discard.length) return false;
+    this.deck = shuffle(this.discard, this.rng);
+    this.discard = [];
+    this.say('reshuffle', 'Deck ran out — discards reshuffled');
+    return true;
+  }
+
   draw() {
-    if (!this.deck.length) {
-      if (!this.discard.length) return null;
-      this.deck = shuffle(this.discard, this.rng);
-      this.discard = [];
-      this.say('reshuffle', 'Deck ran out — discards reshuffled');
-    }
+    if (!this.refill()) return null;
+    this.peek = null;
     const c = this.deck.pop();
     c.uid = ++this.uid;
     return c;
@@ -112,6 +130,7 @@ class Game {
 
   isActive(i) { return this.players[i].status === 'active'; }
   hasSecond(p) { return p.acts.some(c => c.k === 'second'); }
+  hasNope(p) { return p.hand.some(c => c.v === 'nope'); }
 
   nextActive(from) {
     const n = this.players.length;
@@ -149,6 +168,7 @@ class Game {
           if (p.nums.length <= 3) p.stats.earlyBusts++;
           p.bustCard = card;
           p.status = 'busted';
+          if (this.forced && this.forced.to === pi) this.players[this.forced.by].stats.snipes++;
           this.say('bust', `${p.name} flipped a second ${card.v} and BUSTS`, p.id);
         }
       } else {
@@ -175,6 +195,14 @@ class Game {
         this.say('deal', `${p.name} flipped another Second Chance — must give it away`, p.id);
         this.stack.push({ t: 'action', card, pi });
       }
+    } else if (card.k === 'chaos') {   // into the hand; the others only learn that it was a Chaos card
+      if (p.hand.length < 2) {
+        p.hand.push(card);
+        this.say('chaos', `${p.name} picked up a Chaos card`, p.id);
+      } else {
+        this.discard.push(card);
+        this.say('info', `${p.name} already holds two Chaos cards — this one is discarded`, p.id);
+      }
     } else if (f3) {
       f3.pending.push(card);
       this.say('deal', `${p.name} flipped ${cardName(card)} — set aside until Flip Three is done`, p.id);
@@ -183,6 +211,94 @@ class Game {
       this.stack.push({ t: 'action', card, pi });
     }
     if (viaHit) this.hitBy = null;
+    if (this.forced && this.forced.to === pi) this.forced = null;
+  }
+
+  // An effect pointed at a player. If it comes from someone else and they hold a Nope, they answer first.
+  aim(eff) {
+    const t = this.players[eff.to];
+    if (this.chaos && eff.kind !== 'second' && eff.to !== eff.by && t.status === 'active' && this.hasNope(t)) this.stack.push({ t: 'nope', eff });
+    else this.resolve(eff);
+  }
+
+  resolve(eff) {
+    const o = this.players[eff.by], t = this.players[eff.to];
+    if (eff.card) return this.apply(eff.card, eff.by, eff.to);
+    if (eff.kind === 'swap') {
+      if (!this.canSwap(o, t, eff.take, eff.give)) { this.say('info', 'The swap is no longer possible'); return; }
+      const a = t.nums.findIndex(c => c.v === eff.take), b = o.nums.findIndex(c => c.v === eff.give);
+      [o.nums[b], t.nums[a]] = [t.nums[a], o.nums[b]];
+      this.say('chaos', `${o.name} swaps their ${eff.give} for ${t.name}'s ${eff.take}`, t.id);
+    } else if (eff.kind === 'steal') {
+      if (!this.canSteal(o, t, eff.item)) { this.say('info', 'There is nothing left to steal'); return; }
+      const from = eff.item === 'second' ? t.acts : t.mods, to = eff.item === 'second' ? o.acts : o.mods;
+      const i = from.findIndex(c => eff.item === 'second' ? c.k === 'second' : c.uid === eff.item), card = from.splice(i, 1)[0];
+      to.push(card); o.stats.steals++;
+      this.say('chaos', `${o.name} steals ${card.k === 'second' ? 'a Second Chance' : cardName(card)} from ${t.name}`, t.id);
+    } else if (eff.kind === 'force') {
+      this.forced = { by: eff.by, to: eff.to };
+      this.stack.push({ t: 'deal', pi: eff.to });
+      this.say('chaos', `${o.name} forces ${t.name} to hit`, t.id);
+    }
+  }
+
+  canSwap(p, t, take, give) {
+    const has = (q, v) => q.nums.some(c => c.v === v);
+    return take !== give && has(t, take) && !has(p, take) && has(p, give) && !has(t, give);
+  }
+  canSteal(p, t, item) {
+    return item === 'second' ? this.hasSecond(t) && !this.hasSecond(p) : t.mods.some(c => c.uid === item);
+  }
+
+  // Play a Chaos card from the hand on your own turn. Returns false when the play is not legal.
+  play(pid, k, a = {}) {
+    if (!this.chaos || this.phase !== 'turn' || this.players[this.turn].id !== pid) return false;
+    const pi = this.turn, p = this.players[pi], hi = p.hand.findIndex(c => c.v === k);
+    if (hi < 0 || k === 'nope') return false;
+    const ti = a.pid == null ? -1 : this.players.findIndex(q => q.id === a.pid), t = this.players[ti];
+    const other = ti >= 0 && ti !== pi && t.status === 'active';
+    let eff = null;
+    if (k === 'peek') { if (!this.refill()) return false; }
+    else if (k === 'burn') { if (!p.nums.some(c => c.v === a.v)) return false; }
+    else if (k === 'swap') { if (!other || !this.canSwap(p, t, a.take, a.give)) return false; eff = { kind: 'swap', by: pi, to: ti, take: a.take, give: a.give }; }
+    else if (k === 'steal') { if (!other || !this.canSteal(p, t, a.item)) return false; eff = { kind: 'steal', by: pi, to: ti, item: a.item }; }
+    else if (k === 'force') { if (!other) return false; eff = { kind: 'force', by: pi, to: ti }; }
+    else if (k !== 'dodge') return false;
+    this.discard.push(p.hand.splice(hi, 1)[0]);
+    p.stats.chaos++;
+    this.cast = { n: ++this.seq, k, byId: p.id, toId: eff ? t.id : null };
+    if (k === 'peek') {
+      this.peek = { pi };
+      this.say('chaos', `${p.name} plays Peek and looks at the top card`, p.id);
+      return true;            // still their move
+    }
+    if (k === 'burn') {
+      this.discard.push(p.nums.splice(p.nums.findIndex(c => c.v === a.v), 1)[0]);
+      this.say('chaos', `${p.name} plays Burn and destroys their ${a.v}`, p.id);
+      return true;            // still their move
+    }
+    this.needNext = true;
+    this.phase = 'auto';
+    if (k === 'dodge') this.say('chaos', `${p.name} plays Dodge and skips this turn`, p.id);
+    else { this.say('chaos', `${p.name} plays ${CHAOS_NAME[k]} on ${t.name}`, t.id); this.aim(eff); }
+    return true;
+  }
+
+  // The answer to "use your Nope?".
+  answerNope(pid, yes) {
+    if (this.phase !== 'nope') return false;
+    const top = this.stack[this.stack.length - 1], eff = top.eff, t = this.players[eff.to], o = this.players[eff.by];
+    if (t.id !== pid) return false;
+    this.stack.pop();
+    this.phase = 'auto';
+    if (yes) {
+      this.discard.push(t.hand.splice(t.hand.findIndex(c => c.v === 'nope'), 1)[0]);
+      if (eff.card) this.discard.push(eff.card);
+      t.stats.nopes++;
+      this.cast = { n: ++this.seq, k: 'nope', byId: t.id, toId: o.id };
+      this.say('nope', `${t.name} says NOPE to ${o.name}'s ${CHAOS_NAME[eff.kind]}`, t.id);
+    } else this.resolve(eff);
+    return true;
   }
 
   apply(card, ownerIdx, targetIdx) {
@@ -216,6 +332,12 @@ class Game {
         return 'wait';
       }
       this.phase = 'auto';
+      if (top.t === 'nope') {   // someone may answer with a Nope
+        const t = this.players[top.eff.to];
+        if (t.status !== 'active' || !this.hasNope(t)) { this.stack.pop(); this.resolve(top.eff); return 'more'; }
+        this.phase = 'nope';
+        return 'wait';
+      }
       if (top.t === 'deal') {
         this.stack.pop();
         if (!this.isActive(top.pi)) continue;
@@ -261,7 +383,7 @@ class Game {
       }
       if (targets.length === 1) {
         this.stack.pop();
-        this.apply(top.card, top.pi, targets[0]);
+        this.aim({ kind: top.card.k, by: top.pi, to: targets[0], card: top.card });
         return 'more';
       }
       this.phase = 'choose';
@@ -272,6 +394,7 @@ class Game {
   current() {
     if (this.phase === 'turn') return this.players[this.turn].id;
     if (this.phase === 'choose') return this.players[this.stack[this.stack.length - 1].pi].id;
+    if (this.phase === 'nope') return this.players[this.stack[this.stack.length - 1].eff.to].id;
     return null;
   }
 
@@ -305,17 +428,19 @@ class Game {
     const ti = this.players.findIndex(p => p.id === targetId);
     if (!this.legalTargets(top).includes(ti)) return false;
     this.stack.pop();
-    this.apply(top.card, top.pi, ti);
     this.phase = 'auto';
+    this.aim({ kind: top.card.k, by: top.pi, to: ti, card: top.card });
     return true;
   }
 
   endRound() {
     for (const t of this.stack) {
       if (t.card) this.discard.push(t.card);
+      if (t.eff && t.eff.card) this.discard.push(t.eff.card);
       if (t.pending) this.discard.push(...t.pending);
     }
     this.stack = [];
+    this.peek = null; this.forced = null;
     for (const p of this.players) {
       p.roundScore = scoreOf(p);
       p.total += p.roundScore;
@@ -350,6 +475,9 @@ class Game {
     const g = Object.create(Game.prototype);
     Object.assign(g, JSON.parse(JSON.stringify(d)));
     g.rng = Math.random;
+    // games saved before Chaos mode existed
+    g.chaos = !!g.chaos; g.peek = g.peek || null; g.cast = g.cast || null; g.forced = g.forced || null;
+    for (const p of g.players) { p.hand = p.hand || []; for (const k of ['chaos', 'nopes', 'steals', 'snipes']) p.stats[k] = p.stats[k] || 0; }
     return g;
   }
 
@@ -394,32 +522,39 @@ class Game {
 
   countCards() {
     let n = this.deck.length + this.discard.length;
-    for (const p of this.players) n += p.nums.length + p.mods.length + p.acts.length + (p.bustCard ? 1 : 0);
-    for (const t of this.stack) n += (t.card ? 1 : 0) + (t.pending ? t.pending.length : 0);
+    for (const p of this.players) n += p.nums.length + p.mods.length + p.acts.length + p.hand.length + (p.bustCard ? 1 : 0);
+    for (const t of this.stack) n += (t.card ? 1 : 0) + (t.eff && t.eff.card ? 1 : 0) + (t.pending ? t.pending.length : 0);
     return n;
   }
 
-  view() {
+  // What one player is shown. Their own Chaos hand and their own Peek are private; of the others they see only how many cards are held.
+  view(viewerId) {
     const top = this.stack[this.stack.length - 1];
     const pub = c => ({ uid: c.uid, k: c.k, v: c.v });
+    const ld = this.lastDraw, ldPid = ld ? this.players[ld.pi].id : null;
+    const peeker = this.peek ? this.players[this.peek.pi].id : null, deckTop = this.deck[this.deck.length - 1];
     let chooser = null;
+    let nope = null;
+    if (this.phase === 'nope') nope = { pid: this.players[top.eff.to].id, byId: this.players[top.eff.by].id, kind: top.eff.kind };
     if (this.phase === 'choose') {
       chooser = { ownerId: this.players[top.pi].id, card: pub(top.card), targets: this.legalTargets(top).map(i => this.players[i].id) };
     }
     const f3 = [...this.stack].reverse().find(t => t.t === 'flip3');
     return {
-      phase: this.phase, round: this.round, target: this.target,
+      phase: this.phase, round: this.round, target: this.target, chaos: this.chaos,
       dealerId: this.players[this.dealer] ? this.players[this.dealer].id : null,
       turnId: this.phase === 'turn' ? this.players[this.turn].id : null,
-      chooser,
+      chooser, nope, cast: this.cast,
+      peekBy: peeker, peek: peeker && peeker === viewerId && deckTop ? { k: deckTop.k, v: deckTop.v } : null,
       flip3: f3 ? { pid: this.players[f3.pi].id, left: f3.left, pending: f3.pending.map(pub) } : null,
       deck: this.deck.length, discard: this.discard.length,
-      lastDraw: this.lastDraw ? { uid: this.lastDraw.uid, k: this.lastDraw.k, v: this.lastDraw.v, pid: this.players[this.lastDraw.pi].id } : null,
+      lastDraw: ld ? { uid: ld.uid, k: ld.k, v: ld.k === 'chaos' && ldPid !== viewerId ? null : ld.v, pid: ldPid } : null,
       winnerId: this.winner,
       awards: this.awards,
       players: this.players.map(p => ({
         id: p.id, total: p.total, status: p.status, flip7: p.flip7,
         nums: p.nums.map(pub), mods: p.mods.map(pub), acts: p.acts.map(pub),
+        handN: p.hand.length, hand: this.chaos && p.id === viewerId ? p.hand.map(c => ({ uid: c.uid, v: c.v })) : null,
         bustCard: p.bustCard ? pub(p.bustCard) : null,
         score: scoreOf(p), roundScore: p.roundScore,
       })),
@@ -428,4 +563,4 @@ class Game {
   }
 }
 
-module.exports = { Game, buildDeck, scoreOf, cardName, shuffle };
+module.exports = { Game, buildDeck, scoreOf, cardName, shuffle, CHAOS };

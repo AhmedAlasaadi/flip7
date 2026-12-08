@@ -9,7 +9,7 @@ const WebSocket = require('ws');
 const EXT = process.env.TEST_URL;
 const PORT = 4100 + Math.floor(Math.random() * 500);
 const HOST = EXT || `127.0.0.1:${PORT}`;
-const srv = EXT ? { kill() {}, stdout: { once(_, r) { r(); } } } : spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT, STEP_MS: 3, AWAY_MS: 150, LEAD_MS: 40, AWARD_MS: 250 }, stdio: ['ignore', 'pipe', 'inherit'] });
+const srv = EXT ? { kill() {}, stdout: { once(_, r) { r(); } } } : spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT, STEP_MS: 3, AWAY_MS: 150, NOPE_MS: 120, LEAD_MS: 40, AWARD_MS: 250 }, stdio: ['ignore', 'pipe', 'inherit'] });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function client(name) {
@@ -122,7 +122,7 @@ const until = async (fn, what, ms = 20000) => {
   const seenIdx = new Set();
   const watch = setInterval(() => { for (const x of [a, b2, c]) if (x.state.room.ceremony) seenIdx.add(x.state.room.ceremony.idx); }, 5);
   await until(() => a.state.room.ceremony && a.state.room.ceremony.idx >= 1, 'ceremony advances by itself');
-  assert.strictEqual(a.state.room.ceremony.idx, c.state.room.ceremony.idx);
+  await until(() => a.state.room.ceremony.idx === c.state.room.ceremony.idx, 'every client is on the same award', 200);   // the same message reaches each client a moment apart
   for (const x of [a, b2, c]) x.send({ t: 'cskipall' });                 // everyone skips -> finishes at once
   await until(() => [a, b2, c].every(x => x.state.room.ceremony.done), 'ceremony ends when all skip', 1500);
   clearInterval(watch);
@@ -140,6 +140,39 @@ const until = async (fn, what, ms = 20000) => {
   a.ws.close();
   await until(() => b2.state.room.players.find(p => p.id === a.you).connected === false, 'host drop seen');
   console.log('  ok play again, leave');
+
+  // ----- Chaos mode: the host switches it on in the lobby; hands and peeks stay private; an unanswered Nope lets the card happen -----
+  const CH = pick(), seen = { plays: 0, nopeAsked: 0, peeks: 0, leaks: 0 };
+  const [x, y, z] = ['Xena', 'Yara', 'Zaid'].map(client);
+  for (const cl of [x, y, z]) cl.bot = false;
+  const chaosPlay = cl => {
+    const g = cl.state && cl.state.game; if (!g || cl.busy === g.log.length + g.phase + g.turnId + (g.cast ? g.cast.n : 0)) return; cl.busy = g.log.length + g.phase + g.turnId + (g.cast ? g.cast.n : 0);
+    const me = g.players.find(p => p.id === cl.you), others = g.players.filter(p => p.id !== cl.you && p.status === 'active');
+    for (const p of g.players) if (p.id !== cl.you && p.hand !== null) seen.leaks++;
+    if (g.peek) { seen.peeks++; if (g.peekBy !== cl.you) seen.leaks++; }
+    if (g.phase === 'nope' && g.nope.pid === cl.you) { seen.nopeAsked++; if (cl !== z) cl.send({ t: 'nope', yes: Math.random() < .7 }); return; }   // Zaid never answers: the timer does
+    if (g.phase === 'choose' && g.chooser.ownerId === cl.you) return cl.send({ t: 'target', pid: g.chooser.targets[Math.floor(Math.random() * g.chooser.targets.length)] });
+    if (g.phase === 'roundEnd' && cl.state.room.hostId === cl.you) return cl.send({ t: 'next' });
+    if (g.phase !== 'turn' || g.turnId !== cl.you) return;
+    const k = me.hand.map(h => h.v).find(v => v === 'peek' || v === 'dodge' || (v === 'force' && others.length) || (v === 'burn' && me.nums.length > 2));
+    if (k && Math.random() < .8) { seen.plays++; cl.busy = null; return cl.send({ t: 'play', k, pid: others.length ? others[0].id : null, v: me.nums.length ? me.nums[0].v : null }); }
+    cl.send({ t: me.nums.length < 4 ? 'hit' : (Math.random() < 0.5 ? 'hit' : 'stay') });
+  };
+  for (const cl of [x, y, z]) { await cl.connect(CH); cl.ws.on('message', () => chaosPlay(cl)); }
+  x.send({ t: 'create', name: 'Xena' }); await until(() => x.state && x.state.room, 'chaos room created');
+  y.send({ t: 'join', name: 'Yara' }); z.send({ t: 'join', name: 'Zaid' });
+  await until(() => x.state.room.players.length === 3, 'chaos room filled');
+  y.send({ t: 'config', mode: 'chaos' }); await sleep(60); assert.strictEqual(x.state.room.chaos, false, 'only the host picks the mode');
+  x.send({ t: 'config', mode: 'chaos', target: 150 }); await until(() => z.state.room.chaos === true && z.state.room.target === 150, 'mode reaches everyone');
+  y.send({ t: 'ready', ready: true }); z.send({ t: 'ready', ready: true });
+  await until(() => x.state.room.players.every(p => p.id === x.you || p.ready), 'chaos players ready');
+  x.send({ t: 'start' });
+  const nudge = setInterval(() => { for (const cl of [x, y, z]) { cl.busy = null; chaosPlay(cl); } }, 400);
+  await until(() => x.state.game && x.state.game.phase === 'gameOver', 'chaos game finished', 90000);
+  clearInterval(nudge);
+  assert.strictEqual(x.state.game.chaos, true); assert.strictEqual(seen.leaks, 0, 'no client was ever shown another hand or peek');
+  assert(seen.plays > 0, 'Chaos cards were played');
+  console.log(`  ok Chaos game over the network (${x.state.game.round} rounds, ${seen.plays} Chaos cards played, ${seen.nopeAsked} Nope prompts, ${seen.peeks} peeks seen by their owner)`);
   console.log('network: all passed');
   srv.kill(); process.exit(0);
 })().catch(e => { console.error(e); srv.kill(); process.exit(1); });
