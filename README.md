@@ -7,6 +7,10 @@ Online multiplayer version of the card game Flip 7. Create a private room, share
   - `server.js` — plain Node.js + WebSockets (`ws`), for Render, a laptop or any Node host.
 - **Client:** plain HTML/CSS/JS in `public/`, no build step.
 
+## Tutorial
+
+The home screen links to `public/tutorial.html`, a story-style tutorial on its own page: a robot host ("???") on a 3D carnival stage teaches the Normal Edition or the Chaos Edition, and you press the buttons as he deals. The scene, the lessons and the synthesised sound are in `public/tutorial.js`; it draws with three.js r128 (`public/three.min.js`, MIT licence, served from this site). The page talks to no server and keeps an invite link's room code for the way back.
+
 ## Awards ceremony and end credits
 
 When a game ends, the server picks six awards from statistics it tracked during play (`computeAwards` in `engine.js`) and runs the ceremony on one shared timeline (`room.js`), so every player sees the same award at the same moment and late joiners drop in mid-scene. The six scenes, their synthesised sound, the credits picture and the credits tune all live in `public/awards.js`; nothing is loaded from audio or image files.

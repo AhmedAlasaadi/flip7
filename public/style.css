@@ -51,6 +51,12 @@ input.code { text-transform: uppercase; letter-spacing: .3em; text-align: center
 .err:empty { display: none; }
 .linkish { background: none; color: var(--mute); text-decoration: underline; padding: 6px; font-size: .95rem; }
 .foot { text-align: center; margin-top: 16px; }
+/* the way into the tutorial: the host's screen face peeking out of the button */
+.tutbtn { width: 100%; margin-top: 18px; display: flex; align-items: center; justify-content: center; gap: 12px; text-align: left; padding-block: 10px; }
+.tutbtn b { display: block; font-weight: 600; } .tutbtn small { display: block; color: var(--mute); font-size: .8rem; font-weight: 500; margin-top: 1px; }
+.tutface { flex: none; width: 38px; height: 31px; border-radius: 9px; background: #0d0919; box-shadow: 0 0 0 3px #f4f1ff; display: flex; align-items: center; justify-content: center; gap: 7px; rotate: -6deg; }
+.tutface i { width: 8px; height: 8px; border-radius: 50%; background: #ffd23f; box-shadow: 0 0 6px #ffd23f; animation: tutblink 4s infinite; }
+@keyframes tutblink { 0%, 93%, 100% { scale: 1 1; } 96% { scale: 1 .1; } }
 
 .codebox { text-align: center; background: #0d1740; border: 2px dashed var(--line); border-radius: 18px; padding: 14px; margin-bottom: 14px; }
 .codebox small { color: var(--mute); display: block; }

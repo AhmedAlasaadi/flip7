@@ -700,6 +700,7 @@
       : `<button class="btn primary" style="width:100%" data-act="create">Create a room</button>
         <div class="or">or join a friend</div>
         <div class="row"><input type="text" id="code" class="code" maxlength="4" placeholder="CODE" value="${esc(S.codeDraft || '')}" autocomplete="off" autocapitalize="characters" aria-label="Room code"><button class="btn teal" data-act="join">Join</button></div>`}
+      <button class="btn ghost tutbtn" data-act="tutorial"><span class="tutface" aria-hidden="true"><i></i><i></i></span><span><b>New here? Play the tutorial</b><small>Normal Edition or Chaos Edition</small></span></button>
       <div class="foot"><button class="linkish" data-act="rules">How to play</button></div>
     </div></div>${S.modal === 'rules' ? rulesHTML() : ''}`;
   }
@@ -797,6 +798,8 @@
       openRoom(code, { t: 'join', name: n, avatar: S.avatar });
     },
     noinvite() { S.invite = ''; S.err = ''; S.screen = ''; try { history.replaceState(null, '', location.pathname); } catch (e) {} render(); },
+    // the tutorial is its own page; keep what was typed and any invite code for the way back
+    tutorial() { const n = (($('#name') || {}).value || '').trim().slice(0, 16); if (n) store.set('name', n); try { sessionStorage.setItem('flip7.back', location.search); } catch (e) {} location.href = 'tutorial.html' + location.search; },
     avatar(el) {
       S.avatar = Number(el.dataset.v); store.set('avatar', S.avatar);
       document.querySelectorAll('.avopt').forEach(b => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
