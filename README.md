@@ -7,6 +7,10 @@ Online multiplayer version of the card game Flip 7. Create a private room, share
   - `server.js` — plain Node.js + WebSockets (`ws`), for Render, a laptop or any Node host.
 - **Client:** plain HTML/CSS/JS in `public/`, no build step.
 
+## Chaos mode
+
+The host can switch a room to Chaos mode in the lobby. Twenty Chaos cards join the deck and go to a hidden hand (two at most, for the round): Peek and Burn leave it your move; Dodge, Swap, Steal and Force use your turn; Nope answers a Freeze, Flip Three, Swap, Steal or Force aimed at you (eight seconds to answer). The rules are in `engine.js` (`play`, `answerNope`); each player gets their own view of the game, so hands and peeks stay private. A Chaos game wears a violet theme and ends with its own awards (Sniper, Kingslayer, Mastermind, Wall, Thief, then the Champion); a slot nobody earned falls back to a classic award.
+
 ## Tutorial
 
 The home screen links to `public/tutorial.html`, a story-style tutorial on its own page: a robot host ("???") on a 3D carnival stage teaches the Normal Edition or the Chaos Edition, and you press the buttons as he deals. The scene, the lessons and the synthesised sound are in `public/tutorial.js`; it draws with three.js r128 (`public/three.min.js`, MIT licence, served from this site). The page talks to no server and keeps an invite link's room code for the way back.

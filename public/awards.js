@@ -788,7 +788,7 @@ window.Awards = (() => {
 
   // Three bad omens, one after another, each on screen for less than half a second: a black cat, a broken mirror, a pair of sevens.
   function unluckyOmens(s, t) {
-    const k = Math.min(2, Math.floor(t / 433)), u = (t - k * 433) / 433;
+    const k = Math.max(0, Math.min(2, Math.floor(t / 433))), u = (t - k * 433) / 433;   // a first frame can arrive a moment before time zero
     vgrad(s.c, s, [['#0e0b22', '#2b2350', '#15122a'], ['#1a1030', '#3a1f55', '#170f2a'], ['#0b2a1c', '#145238', '#0a1f16']][k]);
     const c = begin(s), Z = Math.min(1, s.vw / 470); c.scale(Z, Z); const VW = s.vw / Z, pop = back(Math.min(1, u * 3.4));
     c.translate((1 - Math.min(1, u * 4)) * 16 * Math.sin(t * 0.3), 0); c.lineCap = 'round'; c.lineJoin = 'round';

@@ -9,6 +9,27 @@
     del(k) { try { localStorage.removeItem('flip7.' + k); } catch (e) {} },
   };
   const HUES = [200, 30, 95, 330, 175, 265, 12, 215, 140, 290, 50, 350, 235];
+  // Chaos mode: the seven cards, their colours and what they do (the same words as the tutorial).
+  const CH = {
+    peek: ['Peek', '#22e0ff', 'Look at the top card of the deck before you decide. Only you see it. Does not use your turn.'],
+    dodge: ['Dodge', '#2ee6c5', 'Skip this turn without staying. You are still in the round.'],
+    swap: ['Swap', '#ff9d00', "Trade one of your number cards for another player's."],
+    burn: ['Burn', '#ff6a3d', 'Destroy one of your own number cards. Less risk, fewer points. Does not use your turn.'],
+    steal: ['Steal', '#c77dff', "Take another player's Second Chance or bonus card."],
+    force: ['Force', '#ff5d8f', 'Make another player hit right now.'],
+    nope: ['Nope', '#ff4d5e', 'Cancels a Freeze, Flip Three, Swap, Steal or Force aimed at you. It offers itself when you need it.'],
+  };
+  const CH_ICON = {
+    peek: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/>',
+    dodge: '<path d="M3 18c5 0 4-11 10-11h7"/><path d="M16 3l4 4-4 4"/><path d="M3 7h4M3 12h3" opacity=".6"/>',
+    swap: '<path d="M7 4 3 8l4 4M3 8h15M17 12l4 4-4 4M21 16H6"/>',
+    burn: '<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 4 4 0-3-1-6 0-9Z" fill="currentColor" fill-opacity=".25"/><path d="M12 21a3 3 0 0 1-3-3c0-2 3-3 3-6 2 2 3 4 3 6a3 3 0 0 1-3 3Z" fill="currentColor" stroke="none"/>',
+    steal: '<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11m0-6a1.5 1.5 0 0 1 3 0V11m0-4.5a1.5 1.5 0 0 1 3 0V14c0 4-2 7.5-6 7.5S6 19 4.5 16L3 13a1.5 1.5 0 0 1 2.6-1.5L8 14.5"/>',
+    force: '<path d="M12 2v13M6 9l6 6 6-6"/><path d="M4 21h16" stroke-width="3"/>',
+    nope: '<circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6" stroke-width="2.8"/>',
+  };
+  const chIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CH_ICON[k]}</svg>`;
+  const EFFECT = { freeze: 'Freeze', flip3: 'Flip Three', swap: 'Swap', steal: 'Steal', force: 'Force' };
   const AVATARS = [['🦊', 22], ['🐼', 210], ['🦁', 42], ['🐸', 120], ['🐙', 335], ['🦉', 28], ['🐯', 32], ['🐵', 18], ['🦄', 290], ['🐲', 150], ['🐧', 200], ['🤖', 185]];
   const urlRoom = () => (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -248,8 +269,8 @@
   }
 
   // ---------- reactions to game updates ----------
-  const isMine = g => !!g && ((g.phase === 'turn' && g.turnId === S.you) || (g.phase === 'choose' && g.chooser.ownerId === S.you));
-  const focusPid = g => g.phase === 'turn' ? g.turnId : g.phase === 'choose' ? g.chooser.ownerId : g.phase === 'auto' ? (g.flip3 ? g.flip3.pid : g.lastDraw ? g.lastDraw.pid : null) : null;
+  const isMine = g => !!g && ((g.phase === 'turn' && g.turnId === S.you) || (g.phase === 'choose' && g.chooser.ownerId === S.you) || (g.phase === 'nope' && g.nope.pid === S.you));
+  const focusPid = g => g.phase === 'turn' ? g.turnId : g.phase === 'nope' ? g.nope.pid : g.phase === 'choose' ? g.chooser.ownerId : g.phase === 'auto' ? (g.flip3 ? g.flip3.pid : g.lastDraw ? g.lastDraw.pid : null) : null;
 
   function onGame(prev, g) {
     const now = performance.now();
@@ -261,6 +282,8 @@
       if (g.phase === 'roundEnd' || g.phase === 'gameOver') S.overlayAt = now;
       return;
     }
+    if (g.phase !== 'nope') { S.nopeSent = false; S.nopeAt = 0; } else if (!S.nopeAt) S.nopeAt = now;
+    if (S.modal === 'chaos' && (g.phase === 'roundEnd' || g.phase === 'gameOver')) S.modal = null;
     const fresh = g.log.filter(l => l.n > S.lastSeq);
     if (fresh.length) S.lastSeq = fresh[fresh.length - 1].n;
     S.pendingLog.push(...fresh);
@@ -288,6 +311,7 @@
       if (l.type !== 'deal') sfx(l.type);
       if (['bust', 'flip7', 'freeze', 'flip3', 'saved', 'win', 'reshuffle'].includes(l.type)) callout(l.text, l.type);
       if (l.type === 'second' && /gives/.test(l.text)) callout(l.text, l.type);
+      if (l.type === 'nope' || (l.type === 'chaos' && !/picked up/.test(l.text) && !(g && g.phase === 'nope' && g.nope.pid === S.you))) callout(l.text, l.type);   // the player being asked reads it in the prompt
       if (l.type === 'flip7' || l.type === 'win') confetti();
     }
     const mine = isMine(g);
@@ -529,6 +553,8 @@
       else if (type === 'saved') { tone(400, 0, 0.12, 'sine', 0.12, 800); tone(1000, 0.12, 0.22, 'sine', 0.1); }
       else if (type === 'flip7' || type === 'win') { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.09, 0.28, 'triangle', 0.13)); }
       else if (type === 'turn') { tone(784, 0, 0.1, 'sine', 0.1); tone(1047, 0.1, 0.14, 'sine', 0.1); }
+      else if (type === 'chaos') { tone(300, 0, 0.16, 'sawtooth', 0.07, 900); tone(900, 0.12, 0.18, 'triangle', 0.09, 1400); }
+      else if (type === 'nope') { tone(240, 0, 0.14, 'square', 0.1, 180); tone(170, 0.14, 0.28, 'square', 0.1, 110); }
     } catch (e) {}
   }
   document.addEventListener('pointerdown', () => {
@@ -575,9 +601,10 @@
     else if (c.k === 'x2') { cls += ' mod x2'; inner = '<b>×2</b>'; }
     else if (c.k === 'freeze') { cls += ' act freeze'; inner = '<i>❄</i><small>FREEZE</small>'; }
     else if (c.k === 'flip3') { cls += ' act flip3'; inner = '<i>×3</i><small>FLIP<br>THREE</small>'; }
+    else if (c.k === 'chaos') { cls += ' act chaos' + (c.v ? '' : ' hidden'); inner = c.v ? `<i>${chIcon(c.v)}</i><small>${CH[c.v][0].toUpperCase()}</small>` : '<i>?</i><small>CHAOS</small>'; style = `--c:${c.v ? CH[c.v][1] : '#c77dff'};`; }
     else { cls += ' act second'; inner = '<i>♥</i><small>SECOND<br>CHANCE</small>'; }
     if (!loose && arriving.has(c.uid)) cls += ' arriving';
-    const label = c.k === 'num' ? c.v : c.k === 'mod' ? '+' + c.v : c.k === 'x2' ? 'times 2' : c.k === 'freeze' ? 'Freeze' : c.k === 'flip3' ? 'Flip Three' : 'Second Chance';
+    const label = c.k === 'num' ? c.v : c.k === 'mod' ? '+' + c.v : c.k === 'x2' ? 'times 2' : c.k === 'freeze' ? 'Freeze' : c.k === 'flip3' ? 'Flip Three' : c.k === 'chaos' ? (c.v ? CH[c.v][0] : 'a Chaos card') : 'Second Chance';
     return `<div class="${cls}" ${loose ? '' : `data-uid="${c.uid}"`} style="${style}" role="img" aria-label="${label}"><div class="ci"><div class="cf">${inner}</div><div class="cb"></div></div></div>`;
   }
 
@@ -601,7 +628,7 @@
     return `<${tag} class="${cls}" data-seat="${p.id}" ${pos ? `style="--x:${pos[0]}%;--y:${pos[1]}%"` : ''} ${pick ? `data-act="target" data-pid="${p.id}" aria-label="Choose ${esc(info.name)}"` : ''}>
       <div class="seat-head">${avatarHTML(info.name, info.avatar)}${nameHTML(info.name, me ? ' (you)' : '')}${g.dealerId === p.id ? '<span class="dealer" title="Dealer">D</span>' : ''}<span class="tot">${p.total}<small>pts</small></span></div>
       <div class="cards">${cards}</div>
-      <div class="seat-foot"><span class="st ${st[0]}">${st[1]}</span><span class="pts">${p.status === 'busted' ? '0' : '+' + p.score}</span></div>
+      <div class="seat-foot"><span class="st ${st[0]}">${st[1]}</span>${g.chaos && !me && p.handN ? `<span class="pips" title="Chaos cards held" aria-label="${p.handN} Chaos card${p.handN > 1 ? 's' : ''} held">${'<i></i>'.repeat(p.handN)}</span>` : ''}<span class="pts">${p.status === 'busted' ? '0' : '+' + p.score}</span></div>
     </${tag}>`;
   }
 
@@ -617,9 +644,18 @@
       }
       return `${side}<div class="banner"><h2>${nm(c.ownerId)} drew ${k}</h2><p>Choosing who gets it…</p></div>`;
     }
+    if (g.phase === 'nope') {
+      const what = EFFECT[g.nope.kind];
+      if (g.nope.pid === me) return `<div class="banner mine"><h2>${nm(g.nope.byId)} plays ${what} on you</h2><p>${S.nopeSent ? 'Answer sent…' : 'Use your Nope?'}</p></div>`;
+      return `<div class="banner"><h2>${g.nope.byId === me ? 'You play' : nm(g.nope.byId) + ' plays'} ${what} on ${nm(g.nope.pid)}</h2><p>They can answer with a Nope…</p></div>`;
+    }
+    if (g.phase === 'turn' && g.peek && g.turnId === me) {
+      const c = g.peek, nmc = c.k === 'num' ? c.v : c.k === 'mod' ? '+' + c.v : c.k === 'x2' ? '×2' : c.k === 'chaos' ? CH[c.v][0] : EFFECT[c.k] || 'Second Chance';
+      return `<div class="aside-cards">${cardHTML(c, '', true)}</div><div class="banner mine"><h2>Next card: ${nmc}</h2><p>Only you can see it. Flip it, or stay.</p></div>`;
+    }
     if (g.phase === 'turn') {
       if (g.turnId === me) return `<div class="banner mine"><h2>Your turn</h2><p>Flip another card, or stay and bank your points.</p></div>`;
-      return `<div class="banner"><h2>${nm(g.turnId)}'s turn</h2><p>Waiting for them to flip or stay…</p></div>`;
+      return `<div class="banner"><h2>${nm(g.turnId)}'s turn</h2><p>${g.peekBy === g.turnId ? 'They peeked at the top card…' : 'Waiting for them to flip or stay…'}</p></div>`;
     }
     if (g.phase === 'auto') {
       if (g.flip3) {
@@ -630,6 +666,43 @@
     }
     if (g.phase === 'gameOver') return `<div class="banner mine"><h2>${nm(g.winnerId)} wins!</h2></div>`;
     return `<div class="banner"><h2>Round ${g.round} is over</h2></div>`;
+  }
+
+  const rivals = g => g.players.filter(p => p.id !== S.you && p.status === 'active');
+  const hasV = (p, v) => p.nums.some(c => c.v === v);
+  const swapOpts = (g, me) => rivals(g).map(q => ({ q, take: q.nums.filter(c => !hasV(me, c.v) && me.nums.some(m => m.v !== c.v && !hasV(q, m.v))) })).filter(o => o.take.length);
+  const stealOpts = (g, me) => rivals(g).map(q => ({ q, items: [...q.acts.filter(c => c.k === 'second' && !me.acts.some(m => m.k === 'second')), ...q.mods] })).filter(o => o.items.length);
+  // Why a held card cannot be played right now ('' means it can).
+  function cant(g, me, k) {
+    if (k === 'nope') return 'It offers itself when someone plays a card on you.';
+    if (g.phase !== 'turn' || g.turnId !== S.you || S.sent) return 'Wait for your turn.';
+    if (k === 'swap') return me.nums.length && swapOpts(g, me).length ? '' : 'No legal trade right now.';
+    if (k === 'steal') return stealOpts(g, me).length ? '' : 'Nobody has anything to steal.';
+    if (k === 'force') return rivals(g).length ? '' : 'Nobody left to force.';
+    if (k === 'burn') return me.nums.length ? '' : 'You have no number cards.';
+    return '';
+  }
+  function handHTML(g, me) {
+    if (!g.chaos || !me.hand || !me.hand.length) return '';
+    return `<div class="hand"><span class="hl">Your Chaos cards<small>Tap one to play it</small></span>${me.hand.map(c => `<button class="hk ${cant(g, me, c.v) ? 'wait' : ''}" data-act="chaos" data-k="${c.v}" aria-label="${CH[c.v][0]}">${cardHTML({ k: 'chaos', v: c.v }, '', true)}</button>`).join('')}</div>`;
+  }
+  function chaosHTML(g) {
+    const x = S.cx, me = g.players.find(p => p.id === S.you), [name, col, text] = CH[x.k], no = me.status !== 'active' ? 'You are out of this round.' : cant(g, me, x.k);
+    const who = q => `<span class="chwho">${avatarHTML(pInfo(q.id).name, pInfo(q.id).avatar)}${nameHTML(pInfo(q.id).name)}</span>`;
+    const pickC = (c, attrs) => `<button class="chpick" ${attrs}>${cardHTML(c, '', true)}</button>`;
+    let body;
+    if (no) body = `<p class="chq">${no}</p>`;
+    else if (x.k === 'peek' || x.k === 'dodge') body = `<button class="btn primary" style="width:100%" data-act="ch-go">Play ${name}</button>`;
+    else if (x.k === 'burn') body = `<p class="chq">Pick the card to destroy</p><div class="chrow">${me.nums.map(c => pickC(c, `data-act="ch-go" data-v="${c.v}"`)).join('')}</div>`;
+    else if (x.k === 'force') body = `<p class="chq">Who has to hit?</p><div class="chlist">${rivals(g).map(q => `<button class="btn ghost" data-act="ch-go" data-pid="${q.id}">${who(q)}</button>`).join('')}</div>`;
+    else if (x.k === 'steal') body = `<p class="chq">Pick what you take</p>${stealOpts(g, me).map(o => `<div class="chgrp">${who(o.q)}<div class="chrow">${o.items.map(c => pickC(c, `data-act="ch-go" data-pid="${o.q.id}" data-item="${c.k === 'second' ? 'second' : c.uid}"`)).join('')}</div></div>`).join('')}`;
+    else if (x.take == null) body = `<p class="chq">Pick the card you want</p>${swapOpts(g, me).map(o => `<div class="chgrp">${who(o.q)}<div class="chrow">${o.take.map(c => pickC(c, `data-act="ch-take" data-pid="${o.q.id}" data-v="${c.v}"`)).join('')}</div></div>`).join('')}`;
+    else { const t = g.players.find(p => p.id === x.pid); body = `<p class="chq">Pick the card you give ${esc(pInfo(t.id).name)} for their ${x.take}</p><div class="chrow">${me.nums.filter(c => c.v !== x.take && !hasV(t, c.v)).map(c => pickC(c, `data-act="ch-go" data-v="${c.v}"`)).join('')}</div>`; }
+    return `<div class="overlay" data-act="close"><div class="modal chaosm" data-stop><div class="chhead">${cardHTML({ k: 'chaos', v: x.k }, '', true)}<div><h2 style="color:${col}">${name}</h2><p class="sub">${text}</p></div></div>${body}<button class="btn ghost" style="width:100%;margin-top:14px" data-act="close">${no ? 'Close' : 'Cancel'}</button></div></div>`;
+  }
+  function nopeHTML(g) {
+    const gone = Math.max(0, performance.now() - (S.nopeAt || performance.now()));
+    return `<div class="overlay"><div class="modal chaosm nopem">${cardHTML({ k: 'chaos', v: 'nope' }, '', true)}<h2>${esc(pInfo(g.nope.byId).name)} plays ${EFFECT[g.nope.kind]} on you</h2><p class="sub">Use your Nope to cancel it?</p><div class="nopebar"><i style="animation-delay:-${Math.round(gone)}ms"></i></div><div class="row"><button class="btn ghost" data-act="nope-no">Let it happen</button><button class="btn pink" data-act="nope-yes">NOPE!</button></div></div></div>`;
   }
 
   function noteHTML() {
@@ -643,6 +716,8 @@
     if (S.modal === 'note') return noteHTML();
     if (S.modal === 'rules') return rulesHTML();
     if (S.modal === 'leave') return `<div class="overlay"><div class="modal"><h2>Leave the game?</h2><p class="sub">Your turns will be skipped for the rest of the game.</p><div class="row"><button class="btn ghost" data-act="close">Keep playing</button><button class="btn pink" data-act="leave-yes">Leave</button></div></div></div>`;
+    if (g && g.phase === 'nope' && g.nope.pid === S.you && !S.nopeSent) return nopeHTML(g);
+    if (S.modal === 'chaos' && g && S.cx && g.players.some(p => p.id === S.you && p.hand && p.hand.some(c => c.v === S.cx.k))) return chaosHTML(g);
     if (!g || performance.now() < S.overlayAt) return '';
     if (g.phase !== 'roundEnd' && g.phase !== 'gameOver') return '';
     const over = g.phase === 'gameOver';
@@ -680,6 +755,8 @@
       <li><b>+2 … +10</b> add to your score. <b>×2</b> doubles your number cards. Neither can bust you.</li></ul>
       <h3>Scoring</h3><p>Add your numbers, double them if you hold ×2, add the + cards, then +15 for a Flip 7.</p>
       <h3>Winning</h3><p>When someone reaches the target (200 by default) at the end of a round, the highest total wins.</p>
+      <h3>Chaos mode</h3><p>The host can switch it on in the lobby. Twenty Chaos cards join the deck. Flip one and it goes to your hand, not your score: you can hold two, and they last the round. Tap a card on your turn to play it.</p><ul>
+      ${Object.keys(CH).map(k => `<li><b style="color:${CH[k][1]}">${CH[k][0]}</b> — ${CH[k][2]}</li>`).join('')}</ul>
       <button class="btn primary" style="width:100%;margin-top:16px" data-act="close">Got it</button></div></div>`;
   }
 
@@ -716,6 +793,8 @@
       <div class="row"><button class="btn teal" data-act="copy">Copy invite link</button>${navigator.share ? '<button class="btn ghost" data-act="share">Share…</button>' : ''}</div>
       <ul class="plist">${r.players.map(p => `<li class="${boxCls(p.name).trim()}">${avatarHTML(p.name, p.avatar)}${nameHTML(p.name, p.id === S.you ? ' (you)' : '')}${!p.connected ? '<span class="pill off">Away</span>' : ''}${p.id === r.hostId ? '<span class="pill host">Host</span>' : `<span class="pill ${p.ready ? 'ok' : ''}">${p.ready ? 'Ready' : 'Not ready'}</span>`}</li>`).join('')}</ul>
       <div class="field"><span>Your picture</span>${pickerHTML()}</div>
+      <div class="opts"><span>Mode</span><span class="seg">${[['classic', 'Classic'], ['chaos', 'Chaos']].map(([v, l]) => `<button class="${(r.chaos ? 'chaos' : 'classic') === v ? 'on' : ''}" ${host ? `data-act="mode" data-v="${v}"` : 'disabled'}>${l}</button>`).join('')}</span></div>
+      ${r.chaos ? `<p class="chnote">Chaos adds 20 Chaos cards to the deck: Peek, Dodge, Swap, Burn, Steal, Force and Nope. <button class="linkish" data-act="rules">What they do</button></p>` : ''}
       <div class="opts"><span>Play to</span><span class="seg">${[100, 150, 200, 300].map(t => `<button class="${r.target === t ? 'on' : ''}" ${host ? `data-act="target-score" data-v="${t}"` : 'disabled'}>${t}</button>`).join('')}</span></div>
       ${host ? `<button class="btn primary" style="width:100%" data-act="start" ${allReady ? '' : 'disabled'}>Start game</button>
         <p class="hint">${r.players.length < 2 ? 'Waiting for at least one more player…' : allReady ? 'Everyone is ready!' : 'Waiting for everyone to be ready…'}</p>`
@@ -740,7 +819,7 @@
     document.body.classList.toggle('my-turn', isMine(g));
     app.innerHTML = `
       <header class="top"><div class="brand">FLIP<span>7</span></div>
-        <div class="meta"><span class="chip">Room <b>${esc(r.code)}</b></span><span class="chip">Round <b>${g.round}</b></span><span class="chip">First to <b>${g.target}</b></span></div>
+        <div class="meta"><span class="chip">Room <b>${esc(r.code)}</b></span><span class="chip">Round <b>${g.round}</b></span><span class="chip">First to <b>${g.target}</b></span>${g.chaos ? '<span class="chip chaoschip">Chaos</span>' : ''}</div>
         <div class="tools"><button class="btn ghost small" data-act="rules" aria-label="How to play">?</button><button class="btn ghost small" data-act="sound" aria-label="Toggle sound">${S.sound ? '🔊' : '🔇'}</button><button class="btn ghost small" data-act="leave">Leave</button></div></header>
       <div class="game"><main class="table">
         <section class="arena ${ring ? 'ring' : 'crowd'} n${n}">
@@ -752,7 +831,7 @@
         </section>
         <section class="me">${seatHTML(me, g, true)}
           ${me.status === 'active'
-            ? `<div class="actions"><button class="btn pink big" data-act="hit" ${myTurn ? '' : 'disabled'}>Flip a card</button><button class="btn teal big" data-act="stay" ${myTurn ? '' : 'disabled'}>Stay · bank ${me.score}</button></div>`
+            ? `${handHTML(g, me)}<div class="actions"><button class="btn pink big" data-act="hit" ${myTurn ? '' : 'disabled'}>Flip a card</button><button class="btn teal big" data-act="stay" ${myTurn ? '' : 'disabled'}>Stay · bank ${me.score}</button></div>`
             : `<p class="waitnote">${me.status === 'busted' ? 'You busted — nothing this round.' : me.flip7 ? 'Flip 7!' : `You banked ${me.score} this round.`}</p>`}
         </section></main>
         <aside class="side">
@@ -765,6 +844,7 @@
 
   function render() {
     const screen = !S.room ? 'home' : !S.game ? 'lobby' : 'game';
+    document.body.classList.toggle('chaos', !!(S.room && (S.game ? S.game.chaos : S.room.chaos)));
     if (screen !== 'game') document.body.classList.remove('my-turn');
     if (screen === 'home') {
       // keep typed text: only rebuild the home screen when we arrive on it
@@ -808,6 +888,20 @@
     ready() { const me = S.room.players.find(p => p.id === S.you); send({ t: 'ready', ready: !me.ready }); },
     start() { send({ t: 'start' }); },
     'target-score'(el) { send({ t: 'config', target: Number(el.dataset.v) }); },
+    mode(el) { send({ t: 'config', mode: el.dataset.v }); },
+    // Chaos cards: tap one in your hand, answer what it needs, and it is played
+    chaos(el) { S.cx = { k: el.dataset.k }; S.modal = 'chaos'; render(); },
+    'ch-take'(el) { S.cx.pid = el.dataset.pid; S.cx.take = Number(el.dataset.v); render(); },
+    'ch-go'(el) {
+      const x = S.cx, d = el.dataset, m = { t: 'play', k: x.k };
+      if (x.k === 'burn') m.v = Number(d.v);
+      else if (x.k === 'force') m.pid = d.pid;
+      else if (x.k === 'steal') { m.pid = d.pid; m.item = d.item === 'second' ? 'second' : Number(d.item); }
+      else if (x.k === 'swap') { m.pid = x.pid; m.take = x.take; m.give = Number(d.v); }
+      S.modal = null; S.cx = null; send(m); lockActions(); render();
+    },
+    'nope-yes'() { S.nopeSent = true; send({ t: 'nope', yes: true }); render(); },
+    'nope-no'() { S.nopeSent = true; send({ t: 'nope', yes: false }); render(); },
     async copy(el) {
       const link = inviteLink();
       try { await navigator.clipboard.writeText(link); el.textContent = 'Link copied!'; }

@@ -56,7 +56,7 @@ class Game {
       id: p.id, name: p.name, total: 0,
       nums: [], mods: [], acts: [], hand: [], bustCard: null, status: 'active', flip7: false, roundScore: null,
       // Tracked all game long; the end-of-game awards are chosen from these.
-      stats: { hits: 0, stays: 0, riskyHits: 0, riskySurvived: 0, busts: 0, earlyBusts: 0, lost: 0, saves: 0, flip7s: 0, mods: 0, frozen: 0, ranks: [], gaps: [], rounds: [], chaos: 0, nopes: 0, steals: 0, snipes: 0 },
+      stats: { hits: 0, stays: 0, riskyHits: 0, riskySurvived: 0, busts: 0, earlyBusts: 0, lost: 0, saves: 0, flip7s: 0, mods: 0, frozen: 0, ranks: [], gaps: [], rounds: [], chaos: 0, nopes: 0, steals: 0, snipes: 0, kings: 0 },
     }));
     this.deck = opts.deck || shuffle(buildDeck(this.chaos), this.rng);
     this.discard = [];
@@ -221,8 +221,15 @@ class Game {
     else this.resolve(eff);
   }
 
+  // The one player ahead of everyone on banked points (nobody, while it is level).
+  isLeader(i) {
+    const max = Math.max(...this.players.map(p => p.total));
+    return max > 0 && this.players[i].total === max && this.players.filter(p => p.total === max).length === 1;
+  }
+
   resolve(eff) {
     const o = this.players[eff.by], t = this.players[eff.to];
+    if (this.chaos && eff.to !== eff.by && eff.kind !== 'second' && this.isLeader(eff.to)) o.stats.kings++;
     if (eff.card) return this.apply(eff.card, eff.by, eff.to);
     if (eff.kind === 'swap') {
       if (!this.canSwap(o, t, eff.take, eff.give)) { this.say('info', 'The swap is no longer possible'); return; }
@@ -477,7 +484,7 @@ class Game {
     g.rng = Math.random;
     // games saved before Chaos mode existed
     g.chaos = !!g.chaos; g.peek = g.peek || null; g.cast = g.cast || null; g.forced = g.forced || null;
-    for (const p of g.players) { p.hand = p.hand || []; for (const k of ['chaos', 'nopes', 'steals', 'snipes']) p.stats[k] = p.stats[k] || 0; }
+    for (const p of g.players) { p.hand = p.hand || []; for (const k of ['chaos', 'nopes', 'steals', 'snipes', 'kings']) p.stats[k] = p.stats[k] || 0; }
     return g;
   }
 
@@ -517,7 +524,17 @@ class Game {
 
     p = P.find(q => q.id === this.winner);
     add('champion', p, `Won with ${p.total} points in ${plural(this.round, 'round')}`);
-    return out;
+    if (!this.chaos) return out;
+    // A Chaos game hands out its own five, then the Champion. A slot nobody earned goes to the next classic award instead.
+    const classic = out.slice(0, 5), res = [];
+    const slot = (key, f, stat) => { const q = best(f, r => r.total); if (f(q) > 0) res.push({ key, pid: q.id, stat: stat(f(q)) }); else res.push(classic.shift()); };
+    slot('sniper', q => q.stats.snipes, n => `Forced ${plural(n, 'bust')}`);
+    slot('kingslayer', q => q.stats.kings, n => `Hit the leader ${plural(n, 'time')}`);
+    slot('mastermind', q => q.stats.chaos, n => `Played ${plural(n, 'Chaos card')}`);
+    slot('wall', q => q.stats.nopes, n => `Said Nope ${plural(n, 'time')}`);
+    slot('thief', q => q.stats.steals, n => `Stole ${plural(n, 'card')}`);
+    res.push(out[5]);
+    return res;
   }
 
   countCards() {

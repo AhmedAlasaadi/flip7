@@ -515,3 +515,34 @@ body.in-cer #callout { display: none; }
 @keyframes flap { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(.7); } }
 @keyframes twinkle { 0%, 100% { transform: scale(.5) rotate(0); opacity: .4; } 50% { transform: scale(1.15) rotate(20deg); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .av.vip-mrmr::before, .av.vip-srsr::before, .av.vip-mrmr .badge::after, .av.vip-srsr .badge::after, .av.vip-srsr .badge { animation: none; } }
+
+/* ---------- Chaos mode ---------- */
+.card.chaos .cf { background: linear-gradient(160deg, #ffffff33 0%, #00000052 100%), repeating-linear-gradient(135deg, #ffffff21 0 calc(var(--cw) * .06), transparent calc(var(--cw) * .06) calc(var(--cw) * .2)), var(--c); border-color: #ffffffd9; justify-content: flex-start; padding-top: calc(var(--cw) * .13); }
+.card.chaos i { display: grid; place-items: center; width: calc(var(--cw) * .54); height: calc(var(--cw) * .54); color: #fff; font-size: calc(var(--cw) * .5); }
+.card.chaos i svg { width: 100%; height: 100%; display: block; }
+.card.chaos small { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: calc(var(--cw) * .1) 0 calc(var(--cw) * .11); background: #150d2f; color: #fff; font-size: calc(var(--cw) * .17); letter-spacing: .04em; }
+.card.chaos.hidden .cf { background: linear-gradient(160deg, #3a2470, #150d2f); border-color: #c77dff; } .card.chaos.hidden i { color: #c77dff; }
+.hand { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; --cw: 48px; }
+.hand .hl { color: var(--ink); font-weight: 600; font-size: .9rem; line-height: 1.2; } .hand .hl small { display: block; color: var(--mute); font-weight: 400; font-size: .8rem; }
+.hk { background: none; padding: 0; border-radius: 10px; transition: transform .1s; animation: hkglow 1.8s ease-in-out infinite; }
+.hk:nth-of-type(1) { rotate: -4deg; } .hk:nth-of-type(2) { rotate: 4deg; }
+.hk.wait { animation: none; opacity: .72; } .hk:active { transform: scale(.93); }
+@keyframes hkglow { 50% { filter: drop-shadow(0 0 9px #c9adff); } }
+.pips { display: inline-flex; gap: 2px; margin-left: 6px; margin-right: auto; } .pips i { width: 7px; height: 10px; border-radius: 2px; background: linear-gradient(160deg, #c77dff, #5b2a9c); box-shadow: 0 0 4px #c77dff; }
+.chaosm { text-align: left; } .chhead { display: flex; gap: 14px; align-items: center; --cw: 62px; margin-bottom: 14px; } .chhead h2 { margin: 0 0 2px; } .chhead .sub { margin: 0; }
+.chq { color: var(--mute); margin: 10px 0 8px; font-size: .95rem; } .chrow { display: flex; flex-wrap: wrap; gap: 8px; --cw: 46px; }
+.chpick { background: none; padding: 4px; border-radius: 11px; box-shadow: inset 0 0 0 2px var(--line); } .chpick:active { transform: scale(.94); }
+.chgrp { margin-top: 12px; } .chwho { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; } .chlist { display: grid; gap: 8px; } .chlist .btn { justify-content: flex-start; } .chlist .chwho { margin: 0; }
+.nopem { text-align: center; --cw: 74px; } .nopem .card { margin: 0 auto 12px; } .nopem .row { margin-top: 0; }
+.nopebar { height: 6px; border-radius: 6px; background: #0006; overflow: hidden; margin: 14px 0; } .nopebar i { display: block; height: 100%; background: var(--red); transform-origin: left; animation: nopedrain 8s linear both; }
+@keyframes nopedrain { to { transform: scaleX(0); } }
+.chnote { color: var(--mute); font-size: .88rem; margin: -8px 0 16px; } .chaoschip { border-color: #c77dff !important; color: #e7d2ff; }
+.log li.chaos { color: #d9b8ff; } .log li.nope { color: #ff9aa5; font-weight: 600; }
+#callout div.chaos { background: #7c5ee0; color: #fff; } #callout div.nope { background: var(--red); color: #fff; font-size: 1.6rem; }
+/* The violet table: the blue surfaces shift toward purple and stay as light as the classic ones; buttons, cards and status colours keep their own. */
+body.chaos { --bg: #1d1654; --bg2: #271d6a; --panel: #2f2580; --panel2: #3f3299; --line: #6c5ad6; --mute: #bdb3ea;
+  background: radial-gradient(1200px 700px at 50% -10%, #6b4bdc 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, #4a2a9a 0%, transparent 55%), var(--bg); background-attachment: fixed; }
+body.chaos::before { background: radial-gradient(1100px 700px at 50% 105%, #c9adffcc 0%, transparent 62%), radial-gradient(900px 500px at 50% -10%, #a27df0aa 0%, transparent 60%), linear-gradient(180deg, #4a2f9e, #7c5ee0); }
+body.chaos.my-turn .me .seat { border-color: #c9adff; box-shadow: 0 0 0 3px #c9adff55, 0 0 46px #c9adff77; }
+body.chaos.my-turn .felt { border-color: #c9adff; box-shadow: inset 0 0 60px #c9adff44, 0 0 40px #c9adff55; }
+@media (prefers-reduced-motion: reduce) { .hk, .nopebar i { animation: none; } }

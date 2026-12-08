@@ -376,6 +376,18 @@ t('classic games are untouched: no Chaos cards, the same view for everyone', () 
   assert(g.deck.every(c => c.k !== 'chaos'));
 });
 
+t('Chaos games give Chaos awards; a slot nobody earned falls back to a classic award', () => {
+  const g = mkC(['1', '2', '3']); runC(g);
+  P(g, 1).stats.snipes = 2; P(g, 2).stats.chaos = 5; P(g, 0).stats.nopes = 1; P(g, 0).total = 210; g.winner = 'p0';
+  const aw = g.computeAwards();
+  assert.deepStrictEqual(aw.map(a => a.key), ['sniper', 'gambler', 'mastermind', 'wall', 'nerd', 'champion']);
+  assert.deepStrictEqual([aw[0].pid, aw[2].pid, aw[3].pid, aw[5].pid], ['p1', 'p2', 'p0', 'p0']);
+  assert.strictEqual(aw[0].stat, 'Forced 2 busts'); assert.strictEqual(aw[3].stat, 'Said Nope 1 time');
+  // hitting the one player in the lead counts toward Kingslayer
+  const k = mkC(['1', '2', '3', '9']); runC(k); P(k, 2).total = 50; hold(k, 1, 'force'); k.play('p1', 'force', { pid: 'p2' }); runC(k);
+  assert.strictEqual(P(k, 1).stats.kings, 1);
+});
+
 t('fuzz: 1500 random Chaos games keep every invariant', () => {
   let rounds = 0, plays = 0, nopes = 0;
   for (let k = 0; k < 1500; k++) {
