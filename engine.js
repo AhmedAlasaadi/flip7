@@ -56,7 +56,7 @@ class Game {
       id: p.id, name: p.name, total: 0,
       nums: [], mods: [], acts: [], hand: [], bustCard: null, status: 'active', flip7: false, roundScore: null,
       // Tracked all game long; the end-of-game awards are chosen from these.
-      stats: { hits: 0, stays: 0, riskyHits: 0, riskySurvived: 0, busts: 0, earlyBusts: 0, lost: 0, saves: 0, flip7s: 0, mods: 0, frozen: 0, ranks: [], gaps: [], rounds: [], chaos: 0, nopes: 0, steals: 0, snipes: 0, kings: 0 },
+      stats: { hits: 0, stays: 0, riskyHits: 0, riskySurvived: 0, busts: 0, earlyBusts: 0, lost: 0, saves: 0, flip7s: 0, mods: 0, frozen: 0, ranks: [], gaps: [], rounds: [], chaos: 0, nopes: 0, steals: 0, snipes: 0, kings: 0, shots: 0 },
     }));
     this.deck = opts.deck || shuffle(buildDeck(this.chaos), this.rng);
     this.discard = [];
@@ -230,6 +230,7 @@ class Game {
   resolve(eff) {
     const o = this.players[eff.by], t = this.players[eff.to];
     if (this.chaos && eff.to !== eff.by && eff.kind !== 'second' && this.isLeader(eff.to)) o.stats.kings++;
+    if (eff.to !== eff.by && (eff.kind === 'force' || eff.kind === 'freeze')) o.stats.shots++;   // the Sniper counts Forces and Freezes that land on someone else
     if (eff.card) return this.apply(eff.card, eff.by, eff.to);
     if (eff.kind === 'swap') {
       if (!this.canSwap(o, t, eff.take, eff.give)) { this.say('info', 'The swap is no longer possible'); return; }
@@ -484,7 +485,7 @@ class Game {
     g.rng = Math.random;
     // games saved before Chaos mode existed
     g.chaos = !!g.chaos; g.peek = g.peek || null; g.cast = g.cast || null; g.forced = g.forced || null;
-    for (const p of g.players) { p.hand = p.hand || []; for (const k of ['chaos', 'nopes', 'steals', 'snipes', 'kings']) p.stats[k] = p.stats[k] || 0; }
+    for (const p of g.players) { p.hand = p.hand || []; for (const k of ['chaos', 'nopes', 'steals', 'snipes', 'kings', 'shots']) p.stats[k] = p.stats[k] || 0; }
     return g;
   }
 
@@ -528,7 +529,7 @@ class Game {
     // A Chaos game hands out its own five, then the Champion. A slot nobody earned goes to the next classic award instead.
     const classic = out.slice(0, 5), res = [];
     const slot = (key, f, stat) => { const q = best(f, r => r.total); if (f(q) > 0) res.push({ key, pid: q.id, stat: stat(f(q)) }); else res.push(classic.shift()); };
-    slot('sniper', q => q.stats.snipes, n => `Forced ${plural(n, 'bust')}`);
+    slot('sniper', q => q.stats.shots, n => n === 1 ? 'Landed 1 Force or Freeze' : `Landed ${n} Forces and Freezes`);
     slot('kingslayer', q => q.stats.kings, n => `Hit the leader ${plural(n, 'time')}`);
     slot('mastermind', q => q.stats.chaos, n => `Played ${plural(n, 'Chaos card')}`);
     slot('wall', q => q.stats.nopes, n => `Said Nope ${plural(n, 'time')}`);

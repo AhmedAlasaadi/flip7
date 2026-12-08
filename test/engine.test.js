@@ -378,14 +378,21 @@ t('classic games are untouched: no Chaos cards, the same view for everyone', () 
 
 t('Chaos games give Chaos awards; a slot nobody earned falls back to a classic award', () => {
   const g = mkC(['1', '2', '3']); runC(g);
-  P(g, 1).stats.snipes = 2; P(g, 2).stats.chaos = 5; P(g, 0).stats.nopes = 1; P(g, 0).total = 210; g.winner = 'p0';
+  P(g, 1).stats.shots = 2; P(g, 2).stats.chaos = 5; P(g, 0).stats.nopes = 1; P(g, 0).total = 210; g.winner = 'p0';
   const aw = g.computeAwards();
   assert.deepStrictEqual(aw.map(a => a.key), ['sniper', 'gambler', 'mastermind', 'wall', 'nerd', 'champion']);
   assert.deepStrictEqual([aw[0].pid, aw[2].pid, aw[3].pid, aw[5].pid], ['p1', 'p2', 'p0', 'p0']);
-  assert.strictEqual(aw[0].stat, 'Forced 2 busts'); assert.strictEqual(aw[3].stat, 'Said Nope 1 time');
+  assert.strictEqual(aw[0].stat, 'Landed 2 Forces and Freezes'); assert.strictEqual(aw[3].stat, 'Said Nope 1 time');
   // hitting the one player in the lead counts toward Kingslayer
   const k = mkC(['1', '2', '3', '9']); runC(k); P(k, 2).total = 50; hold(k, 1, 'force'); k.play('p1', 'force', { pid: 'p2' }); runC(k);
   assert.strictEqual(P(k, 1).stats.kings, 1);
+  // the Sniper counts Forces and Freezes that land on someone else; one that is Noped, or a Freeze on yourself, does not count
+  assert.strictEqual(P(k, 1).stats.shots, 1);
+  const f = mkC(['1', '2', '3', 'F', 'F']); runC(f); f.hit('p1'); runC(f); f.choose('p1', 'p2'); runC(f);
+  assert.strictEqual(P(f, 1).stats.shots, 1); assert.strictEqual(P(f, 2).status, 'frozen');
+  f.hit('p0'); runC(f); f.choose('p0', 'p0'); runC(f); assert.strictEqual(P(f, 0).stats.shots, 0);
+  const n = mkC(['1', '2', '3']); runC(n); hold(n, 1, 'force'); hold(n, 2, 'nope'); n.play('p1', 'force', { pid: 'p2' }); runC(n); n.answerNope('p2', true); runC(n);
+  assert.strictEqual(P(n, 1).stats.shots, 0);
 });
 
 t('fuzz: 1500 random Chaos games keep every invariant', () => {
