@@ -93,6 +93,128 @@ window.Table = (() => {
     if (p.status === 'banked') return `<div class="fx vault"><i></i><i></i><div class="wheel"></div><span class="lab">+${p.banked}<small>${p.flip7 ? 'FLIP 7' : 'BANKED'}</small></span></div>`;
     return '';
   }
+  // what the play test's effects read from its game state
+  const S = { over: false, turn: -1, players: [], deck: { length: 0 }, say: ['', ''], seen: null, log: [] };
+  const A = { on: true, ctx: null, last: {} };
+  function unlock() {
+    if (!A.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; A.ctx = new C(); const cp = A.ctx.createDynamicsCompressor(); A.g = A.ctx.createGain(); A.g.gain.value = A.on ? 0.9 : 0; A.g.connect(cp); cp.connect(A.ctx.destination);
+      const len = A.ctx.sampleRate; A.nb = A.ctx.createBuffer(1, len, len); const d = A.nb.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; }
+    if (A.ctx.state === 'suspended') A.ctx.resume();
+    return A.ctx;
+  }
+  addEventListener('pointerdown', unlock, { passive: true });
+  function tone(f, at, dur, type, vol, f2, atk) { const c = A.ctx, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + (atk || 0.006)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(A.g); o.start(t); o.stop(t + dur + 0.05); }
+  function noise(at, dur, vol, freq, type, q, f2) { const c = A.ctx, t = c.currentTime + at, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = A.nb; s.loop = true; fl.type = type || 'bandpass'; fl.frequency.setValueAtTime(freq, t); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + dur); fl.Q.value = q || 1; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(fl); fl.connect(g); g.connect(A.g); s.start(t, Math.random()); s.stop(t + dur + 0.05); }
+  // struck metal: partials that are not in tune with each other, so it clangs instead of singing
+  function metal(f, at, dur, vol) { [[1, 1, 'square'], [2.76, 0.6, 'triangle'], [5.4, 0.4, 'triangle'], [8.93, 0.22, 'sine'], [11.3, 0.12, 'sine']].forEach(([m, v, type], i) => tone(f * m, at, dur / (1 + i * 0.55), type, vol * v * (type === 'square' ? 0.35 : 1))); }
+  const SFX = {
+    card(d) { noise(d, 0.22, 0.16, 900, 'bandpass', 0.8, 4200); noise(d + 0.3, 0.05, 0.3, 2600, 'highpass'); tone(520, d + 0.3, 0.09, 'triangle', 0.12, 260); },
+    myturn(d) { tone(784, d, 0.3, 'sine', 0.16); tone(1175, d + 0.11, 0.45, 'sine', 0.16); },
+    // ice: a cold rush, a spray of sharp crackles, then glassy chimes ringing out
+    frozen(d) { noise(d, 0.55, 0.2, 5200, 'bandpass', 1.2, 900); for (let i = 0; i < 16; i++) noise(d + 0.06 + Math.random() * 0.5, 0.025, 0.2 + Math.random() * 0.15, 3500 + Math.random() * 4500, 'highpass');
+      [2093, 2637, 3136, 3951, 2794].forEach((f, i) => { tone(f, d + 0.18 + i * 0.07, 0.9, 'sine', 0.07); tone(f * 1.005, d + 0.18 + i * 0.07, 0.7, 'triangle', 0.03); }); tone(190, d + 0.1, 0.5, 'sine', 0.22, 70); },
+    // bust: a heavy thud, bones rattling, and a sagging two-note "wah waaah"
+    busted(d) { d += 0.3; tone(150, d, 0.4, 'sine', 0.5, 38); noise(d, 0.16, 0.35, 320, 'lowpass');
+      [0.16, 0.23, 0.29, 0.37, 0.43].forEach((t, i) => tone(1100 - i * 120 + Math.random() * 80, d + t, 0.05, 'triangle', 0.16, 600));
+      tone(233, d + 0.5, 0.3, 'sawtooth', 0.11, 220); tone(117, d + 0.5, 0.3, 'square', 0.05, 110); tone(196, d + 0.85, 0.75, 'sawtooth', 0.12, 138); tone(98, d + 0.85, 0.75, 'square', 0.05, 69); },
+    // bank: two steel doors clang shut, the wheel grinds round on metal teeth, then two heavy bolts go ka-CHUNK
+    banked(d) { d += 0.28;
+      metal(92, d, 0.9, 0.3); metal(141, d + 0.035, 0.7, 0.22); tone(70, d, 0.35, 'sine', 0.55, 34); noise(d, 0.12, 0.45, 900, 'lowpass'); noise(d, 0.3, 0.12, 3200, 'bandpass', 6);
+      for (let i = 0, t = 0.14; i < 8; i++, t += 0.07) { metal(520 + (i % 3) * 90, d + t, 0.07, 0.07); noise(d + t, 0.018, 0.16, 2600, 'bandpass', 4); tone(180, d + t, 0.03, 'square', 0.06, 120); }
+      noise(d + 0.14, 0.55, 0.05, 700, 'bandpass', 3, 400);
+      [0.74, 0.9].forEach((t, i) => { tone(i ? 82 : 110, d + t, 0.22, 'square', 0.16, 45); tone(60, d + t, 0.3, 'sine', 0.5, 30); noise(d + t, 0.07, 0.4, 500, 'lowpass'); metal(i ? 210 : 260, d + t, 0.5, 0.12); }); },
+    flip7(d) { [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => { tone(f, d + 0.3 + i * 0.07, 0.4, 'triangle', 0.14); tone(f * 2, d + 0.3 + i * 0.07, 0.3, 'sine', 0.05); }); noise(d + 0.8, 0.9, 0.1, 6000, 'highpass'); },
+    tap() { tone(660, 0, 0.06, 'triangle', 0.1, 440); },
+    // a riffle shuffle: a run of card ticks speeding up, twice, then the deck squared off on the table
+    shuffle(d) { for (let r = 0; r < 2; r++) for (let i = 0, t = 0; i < 16; i++, t += 0.03 - i * 0.001) noise(d + r * 0.42 + t, 0.02, 0.14 + i * 0.006, 2200 + i * 150, 'bandpass', 2); tone(140, d + 0.86, 0.12, 'sine', 0.3, 70); noise(d + 0.86, 0.05, 0.25, 1200, 'lowpass'); },
+    chaosget(d) { [440, 554, 740, 988].forEach((f, i) => tone(f, d + i * 0.06, 0.25, 'triangle', 0.1)); noise(d + 0.1, 0.4, 0.05, 7000, 'highpass'); },
+    // a card is played: a dark swell and a three-note sting
+    cast(d) { noise(d, 0.4, 0.2, 300, 'bandpass', 1.5, 3200); tone(110, d, 0.5, 'sawtooth', 0.08, 220); [466, 587, 698].forEach((f, i) => { tone(f, d + 0.3 + i * 0.03, 0.5, 'triangle', 0.11); tone(f * 2, d + 0.3 + i * 0.03, 0.3, 'sine', 0.04); }); },
+    peek(d) { tone(620, d, 0.14, 'sine', 0.14, 930); tone(930, d + 0.16, 0.2, 'sine', 0.14, 1400); tone(1865, d + 0.34, 0.6, 'sine', 0.06); tone(2794, d + 0.38, 0.5, 'sine', 0.03); },
+    dodge(d) { noise(d, 0.28, 0.3, 3200, 'bandpass', 1.4, 500); tone(880, d, 0.22, 'triangle', 0.1, 260); noise(d + 0.24, 0.22, 0.2, 600, 'bandpass', 1.4, 2800); },
+    swap(d) { noise(d, 0.3, 0.22, 600, 'bandpass', 1.2, 3000); noise(d + 0.08, 0.3, 0.22, 3000, 'bandpass', 1.2, 600); tone(392, d + 0.42, 0.1, 'triangle', 0.16, 784); tone(523, d + 0.52, 0.12, 'triangle', 0.16, 1047); },
+    // fire: a whoosh of flame, crackling, a low roar
+    burn(d) { noise(d, 0.7, 0.3, 300, 'lowpass', 0.7, 2600); tone(80, d, 0.7, 'sawtooth', 0.12, 50); for (let i = 0; i < 18; i++) noise(d + 0.05 + Math.random() * 0.8, 0.02, 0.15 + Math.random() * 0.15, 1500 + Math.random() * 3000, 'bandpass', 3); noise(d + 0.6, 0.5, 0.08, 5000, 'highpass'); },
+    // sneaking up on tiptoe, then the snatch
+    steal(d) { [311, 349, 392, 466].forEach((f, i) => { tone(f, d + i * 0.11, 0.07, 'triangle', 0.16); tone(f / 2, d + i * 0.11, 0.06, 'sine', 0.1); }); noise(d + 0.5, 0.14, 0.35, 6500, 'bandpass', 1.5, 1200); tone(1245, d + 0.62, 0.4, 'sine', 0.12); tone(1661, d + 0.68, 0.4, 'sine', 0.08); },
+    // a shove: wind-up, heavy hit, and a slide whistle of protest
+    force(d) { noise(d, 0.14, 0.15, 500, 'bandpass', 1, 2500); tone(210, d + 0.14, 0.28, 'sine', 0.55, 45); noise(d + 0.14, 0.09, 0.45, 900, 'lowpass'); metal(160, d + 0.14, 0.25, 0.08); tone(620, d + 0.3, 0.3, 'sawtooth', 0.06, 230); },
+    // a game-show buzzer and a rubber stamp
+    nope(d) { tone(156, d, 0.42, 'square', 0.14); tone(147, d, 0.42, 'square', 0.14); tone(78, d, 0.42, 'sawtooth', 0.12); tone(120, d + 0.46, 0.25, 'sine', 0.5, 42); noise(d + 0.46, 0.08, 0.4, 700, 'lowpass'); },
+  };
+  function sfx(name, d = 0) { if (!A.on || !unlock()) return; const now = performance.now(); if (now - (A.last[name] || 0) < 140) return; A.last[name] = now; try { SFX[name](d); } catch (e) {} }
+
+  // ---------- motion: things that fly between places on the screen ----------
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const box = el => { const r = el.getBoundingClientRect(), o = phone.getBoundingClientRect(); return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height, cx: r.left - o.left + r.width / 2, cy: r.top - o.top + r.height / 2 }; };
+  // The deck leans toward whoever is playing.
+  function aim() {
+    const dk = g.querySelector('.deck'), t = !S.over && g.querySelector(`[data-pi="${S.turn}"]`); if (!dk) return;
+    if (!t) { dk.style.rotate = ''; dk.style.translate = ''; return; }
+    const a = box(dk), b = box(t), dx = b.cx - a.cx, dy = b.cy - a.cy, len = Math.hypot(dx, dy) || 1;
+    dk.style.translate = `${dx / len * 7}px ${dy / len * 7}px`; dk.style.rotate = `${Math.max(-14, Math.min(14, dx / len * 14 * (dy > 0 ? -1 : 1)))}deg`;
+  }
+  function burst(el, kind, n) {
+    if (still || !el) return; const b = box(el);
+    const pal = { snow: ['#fff', '#d9f3ff', '#9fe2ff'], bone: ['#f4eedd', '#ff4d5e', '#8a8794'], gold: ['#ffd23f', '#fff2a0', '#ffb400'], fire: ['#ffd23f', '#ff9d00', '#ff4d1e', '#ffe9a8'], chaos: ['#c77dff', '#22e0ff', '#ff5d8f'], party: ['#ffd23f', '#ff5d8f', '#2ee6c5', '#22e0ff', '#fff'] }[kind];
+    for (let i = 0; i < n; i++) { const d = document.createElement('i'); d.className = 'pt'; const sz = 4 + Math.random() * 6, ang = Math.random() * Math.PI * 2, dist = (0.5 + Math.random()) * Math.max(b.w, b.h) * (kind === 'party' ? 1.4 : 0.7);
+      d.style.cssText = `width:${sz}px;height:${kind === 'snow' ? sz : sz * 0.6}px;background:${pal[i % pal.length]};${kind === 'snow' ? 'border-radius:50%;' : ''}`; phone.appendChild(d);
+      const x0 = b.cx + (Math.random() - 0.5) * b.w * 0.5, y0 = b.cy + (Math.random() - 0.5) * b.h * 0.4;
+      d.animate([{ transform: `translate(${x0}px,${y0}px) rotate(0deg) scale(0)`, opacity: 1 }, { transform: `translate(${x0 + Math.cos(ang) * dist * 0.6}px,${y0 + Math.sin(ang) * dist * 0.6}px) rotate(200deg) scale(1)`, opacity: 1, offset: 0.35 }, { transform: `translate(${x0 + Math.cos(ang) * dist}px,${y0 + Math.sin(ang) * dist + (kind === 'fire' ? -70 : kind === 'snow' ? 26 : 46)}px) rotate(520deg) scale(.6)`, opacity: 0 }], { duration: 700 + Math.random() * 600, delay: kind === 'party' ? 250 : 320, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'backwards' }).onfinish = () => d.remove(); }
+  }
+  const BITS = {
+    cash: i => `<svg viewBox="0 0 30 16" width="${22 + i % 3 * 5}"><rect x=".8" y=".8" width="28.400" height="14.400" rx="2" fill="#2fbf71" stroke="#0c6b3a" stroke-width="1.6"/><rect x="3.500" y="3.500" width="23" height="9" rx="1" fill="none" stroke="#b9f5d2" stroke-width="1"/><circle cx="15" cy="8" r="3.600" fill="#b9f5d2"/><path d="M15 5.500v5M16.500 6.700q-1.500-1-2.800 0t1.300 1.300 1.300 1.300-2.800 0" stroke="#0c6b3a" stroke-width=".9" fill="none"/></svg>`,
+    rose: i => i % 5 === 0 ? `<svg viewBox="0 0 24 24" width="20"><path d="M12 21C6 21 3 16 4 11c1-4 5-7 8-7s7 3 8 7c1 5-2 10-8 10Z" fill="#c2123c" stroke="#6e0a22" stroke-width="1.200"/><path d="M12 6c-3 2-4 5-2 8 2 2 5 1 5-2s-3-3-4-1 1 3 2 2" fill="none" stroke="#ff8fa8" stroke-width="1.300" stroke-linecap="round"/></svg>` : `<svg viewBox="0 0 20 24" width="${11 + i % 4 * 3}"><path d="M10 1C3 7 1 14 4 19c3 5 9 5 12 0 3-5 1-12-6-18Z" fill="${['#e11d48', '#be123c', '#fb7185', '#9f1239'][i % 4]}" stroke="#6e0a22" stroke-width=".8"/><path d="M10 4q-2 8 0 17" stroke="#ffb3c1" stroke-width=".8" fill="none" opacity=".7"/></svg>`,
+    snow: i => `<svg viewBox="-12 -12 24 24" width="${12 + i % 4 * 5}" stroke="#fff" stroke-width="1.700" stroke-linecap="round" fill="none"><g id="a"><path d="M0-10V10M-3.500-7.500L0-4.500l3.500-3M-3.500 7.500L0 4.500l3.500 3"/></g><use href="#a" transform="rotate(60)"/><use href="#a" transform="rotate(120)"/></svg>`,
+  };
+  // A shower over the whole screen, falling from the top.
+  function shower(kind, n, slow) {
+    if (still) return; const W = phone.clientWidth, H = phone.clientHeight;
+    for (let i = 0; i < n; i++) { const d = document.createElement('i'); d.className = 'pt bit'; d.innerHTML = BITS[kind](i + (slow ? Math.floor(Math.random() * 9) : 0)); phone.appendChild(d);
+      const x = Math.random() * W, sway = (Math.random() - 0.5) * W * 0.3, r0 = Math.random() * 360, spin = (Math.random() - 0.5) * (kind === 'snow' ? 240 : 900), dur = (slow ? 4200 : 1700) + Math.random() * 1500;
+      d.animate([{ transform: `translate(${x}px,-40px) rotate(${r0}deg)`, opacity: 1 }, { transform: `translate(${x + sway}px,${H * 0.5}px) rotate(${r0 + spin * 0.5}deg)`, opacity: 1, offset: 0.5 }, { transform: `translate(${x - sway * 0.4}px,${H + 40}px) rotate(${r0 + spin}deg)`, opacity: slow ? 0.6 : 0.9 }], { duration: dur, delay: slow ? 0 : 300 + Math.random() * 500, easing: 'linear', fill: 'backwards' }).onfinish = () => d.remove(); }
+  }
+  // While I am out of the round, my surroundings keep the mood going.
+  setInterval(() => { if (document.hidden || !phone) return; const e = phone.dataset.env; if (e === 'frozen') shower('snow', 2, true); else if (e === 'banked' && Math.random() < 0.5) shower('cash', 1, true); else if (e === 'busted' && Math.random() < 0.4) shower('rose', 1, true); }, 450);
+  function call(text, col) { if (still) return; const d = document.createElement('div'); d.className = 'call'; d.textContent = text; d.style.fontSize = Math.min(13, 125 / text.length) + 'cqmin'; if (col) d.style.color = col; phone.appendChild(d); setTimeout(() => d.remove(), 1150); }
+  function flash(col) { if (still) return; const d = document.createElement('div'); d.className = 'flash'; d.style.background = `radial-gradient(circle, transparent 35%, ${col} 100%)`; phone.appendChild(d); setTimeout(() => d.remove(), 1100); }
+  const hostOf = i => g.querySelector(`[data-pi="${i}"]`);
+  // A face-up card (or any bit of HTML) flies in an arc from one player to another.
+  function flyFace(html, from, to, dur = 560) {
+    if (still || !from || !to) return; const a = box(from), b = box(to), f = document.createElement('span'); f.className = 'fly ff'; f.innerHTML = html; phone.appendChild(f);
+    const mx = (a.cx + b.cx) / 2, my = Math.min(a.cy, b.cy) - 50;
+    f.animate([{ transform: `translate(${a.cx - 20}px,${a.cy - 28}px) rotate(0deg) scale(.7)` }, { transform: `translate(${mx - 20}px,${my - 28}px) rotate(200deg) scale(1.5)`, offset: 0.5 }, { transform: `translate(${b.cx - 20}px,${b.cy - 28}px) rotate(360deg) scale(.7)` }], { duration: dur, easing: 'cubic-bezier(.4,0,.5,1)' }).onfinish = () => f.remove();
+  }
+  function jolt(el, hard) { if (still || !el) return; el.animate([{ transform: 'none' }, { transform: hard ? 'translateY(12%) rotate(5deg) scale(.9)' : 'translateX(-7%) rotate(-5deg)' }, { transform: hard ? 'translateY(-4%) rotate(-2deg)' : 'translateX(5%) rotate(3deg)' }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.3,1.6,.5,1)' }); }
+  // The played card takes the middle of the screen for a moment.
+  function cast(k, who) { if (still) return; const d = document.createElement('div'); d.className = 'cast'; d.style.setProperty('--c', CH[k].c); d.innerHTML = `${chCard(k)}<b>${CH[k].n.toUpperCase()}</b><small>${esc(who)}</small>`; phone.appendChild(d); setTimeout(() => d.remove(), 1100); }
+  function play(evs) {
+    for (const e of evs) {
+      const host = e.pi != null ? g.querySelector(`[data-pi="${e.pi}"]`) : null;
+      if (e.t === 'card') {   // a card leaves the deck, flies to the player and turns over there
+        sfx('card'); const dk = g.querySelector('.deck'), to = host && (host.querySelector('.cd.new') || host.querySelector('.nums') || host); if (still || !dk || !to) continue;
+        const a = box(dk), b = box(to), f = document.createElement('span'); f.className = 'cd back fly'; f.innerHTML = FACE.back; f.style.width = a.w + 'px'; phone.appendChild(f);
+        const sc = Math.max(0.2, Math.min(1.4, (to.classList.contains('cd') ? b.w : a.w * 0.4) / a.w));
+        f.animate([{ transform: `translate(${a.x}px,${a.y}px) rotate(0deg) scale(1)` }, { transform: `translate(${(a.x + b.cx - a.w / 2) / 2}px,${Math.min(a.y, b.cy - a.h / 2) - 26}px) rotate(-14deg) scale(${(1 + sc) / 2 + 0.15})`, offset: 0.55 }, { transform: `translate(${b.cx - a.w / 2}px,${b.cy - a.h / 2}px) rotate(8deg) scale(${sc})` }], { duration: 300, easing: 'cubic-bezier(.4,0,.6,1)' }).onfinish = () => f.remove();
+      } else if (e.t === 'frozen') { sfx('frozen'); burst(host, 'snow', 16); shower('snow', e.pi === 0 ? 46 : 22); if (e.pi === 0) { flash('#9fe2ffcc'); call('FROZEN!'); } }
+      else if (e.t === 'busted') { sfx('busted'); burst(host, 'bone', 12); shower('rose', e.pi === 0 ? 46 : 22); if (e.pi === 0) { flash('#ff2b3dcc'); call('BUSTED!'); g.classList.remove('rumble'); void g.offsetWidth; g.classList.add('rumble'); } }
+      else if (e.t === 'banked') { if (!evs.some(x => x.t === 'flip7')) sfx('banked'); burst(host, 'gold', e.pi === 0 ? 22 : 12); if (!evs.some(x => x.t === 'flip7') || e.f7) shower('cash', e.pi === 0 ? 46 : 22); }
+      else if (e.t === 'flip7') { sfx('flip7'); burst(g, 'party', 70); call('FLIP 7!'); }
+      else if (e.t === 'shuffle') { sfx('shuffle'); call('DECK SHUFFLED', '#22e0ff'); const dk = g.querySelector('.deck'); if (dk && !still) dk.animate([{ transform: 'none' }, { transform: 'rotate(-14deg) scale(1.15)' }, { transform: 'rotate(12deg) scale(1.15)' }, { transform: 'rotate(-8deg) scale(1.1)' }, { transform: 'rotate(6deg)' }, { transform: 'none' }], { duration: 800 }); S.say = ['Deck shuffled', `${S.deck.length} cards in the deck`]; S.seen = S.say; S.log.push({ a: 'Deck shuffled', b: `${S.deck.length} cards in the deck` }); const sy = g.querySelector('.say'); if (sy) sy.innerHTML = `<b>Deck shuffled</b>${S.deck.length} cards in the deck`; drawLog(); }
+      else if (e.t === 'myturn') { sfx('myturn', 0.2); call('YOUR TURN'); }
+      else if (e.t === 'cast') { sfx('cast'); cast(e.k, S.players[e.pi].name); burst(host, 'chaos', 12); }
+      else if (e.t === 'chaosget') { sfx('chaosget', 0.3); burst(host, 'chaos', 10); }
+      else if (e.t === 'peek') { sfx('peek'); }
+      else if (e.t === 'dodge') { sfx('dodge'); if (host && !still) host.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(-30%) skewX(16deg)', opacity: 0.45, offset: 0.3 }, { transform: 'translateX(26%) skewX(-14deg)', opacity: 0.45, offset: 0.62 }, { transform: 'none', opacity: 1 }], { duration: 560, easing: 'ease-in-out' }); }
+      else if (e.t === 'swap') { sfx('swap'); flyFace(num(e.va), hostOf(e.b), hostOf(e.a)); flyFace(num(e.vb), hostOf(e.a), hostOf(e.b)); burst(hostOf(e.a), 'gold', 8); burst(hostOf(e.b), 'gold', 8); }
+      else if (e.t === 'burn') { sfx('burn'); burst(host, 'fire', 34); if (host && !still) { const b = box(host), f = document.createElement('span'); f.className = 'fly ff'; f.innerHTML = num(e.v); phone.appendChild(f); f.animate([{ transform: `translate(${b.cx - 20}px,${b.cy - 28}px) scale(1.6)`, filter: 'brightness(1.8) sepia(1) saturate(4) hue-rotate(-20deg)', opacity: 1 }, { transform: `translate(${b.cx - 20}px,${b.cy - 40}px) scale(1.5) rotate(-6deg)`, filter: 'brightness(.25)', opacity: 1, offset: 0.55 }, { transform: `translate(${b.cx - 14}px,${b.cy + 30}px) scale(.5) rotate(25deg)`, filter: 'brightness(0)', opacity: 0 }], { duration: 950, easing: 'ease-in' }).onfinish = () => f.remove(); } }
+      else if (e.t === 'steal') { sfx('steal'); setTimeout(() => { flyFace(e.html, hostOf(e.b), hostOf(e.a), 420); jolt(hostOf(e.b)); }, 480); }
+      else if (e.t === 'give') { sfx('chaosget'); setTimeout(() => flyFace(e.html, hostOf(e.b), hostOf(e.a), 420), 200); }
+      else if (e.t === 'force') { sfx('force'); setTimeout(() => jolt(hostOf(e.b), true), 140); }
+      else if (e.t === 'nope') { sfx('nope'); call('NOPE!', '#ff4d5e'); flash('#ff2b3dcc'); jolt(host); }
+    }
+  }
+
 
   // The special avatars, names and boxes are styled by the site's own stylesheet: copy those rules (and every animation) inside.
   function vipCSS() {
@@ -116,8 +238,26 @@ window.Table = (() => {
     fitRows();
     for (const w of g.querySelectorAll('.avw')) w.style.setProperty('--z', (parseFloat(getComputedStyle(w).fontSize) * 1.7 / 32).toFixed(3));
   }
+  // A card that was just pulled: it turns up over the deck for a moment, then flies to whoever pulled it. The real card in their box stays
+  // hidden until the copy lands, so it is never in two places.
+  const flights = [];
+  function hideFlights() {
+    const now = performance.now();
+    for (let i = flights.length - 1; i >= 0; i--) { const f = flights[i]; if (now >= f.until) { flights.splice(i, 1); continue; } const host = hostOf(f.pi), el = host && host.querySelectorAll('.nums .cd')[f.idx]; if (el) el.style.visibility = 'hidden'; }
+  }
+  function drawCard(e) {
+    sfx('card'); const host = hostOf(e.pi), dk = g.querySelector('.deck'); if (still || !host || !dk) return;
+    const HOLD = 520, FLY = 380, a = box(dk), real = e.idx >= 0 ? host.querySelectorAll('.nums .cd')[e.idx] : null, t = box(real || host);
+    if (real) { flights.push({ pi: e.pi, idx: e.idx, until: performance.now() + HOLD + FLY }); real.style.visibility = 'hidden'; }
+    const f = document.createElement('span'); f.className = 'fly'; f.style.width = a.w + 'px'; f.innerHTML = other(e.c).replace(' new', ''); if (f.firstElementChild) f.firstElementChild.style.width = '100%'; phone.appendChild(f);
+    const x0 = a.x, y0 = a.y - a.h * 0.12, sc = real ? Math.max(0.2, t.w / a.w) : 0.4, x1 = t.cx - a.w / 2, y1 = t.cy - a.h / 2;
+    f.animate([{ transform: `translate(${a.x}px,${a.y}px) scale(.7)`, opacity: 0 }, { transform: `translate(${x0}px,${y0}px) scale(1.34)`, opacity: 1, offset: 0.14 }, { transform: `translate(${x0}px,${y0}px) scale(1.28)`, opacity: 1, offset: HOLD / (HOLD + FLY) },
+      { transform: `translate(${x1}px,${y1}px) scale(${sc})`, opacity: real ? 1 : 0 }], { duration: HOLD + FLY, easing: 'cubic-bezier(.4,0,.5,1)' }).onfinish = () => {
+      f.remove(); const h2 = hostOf(e.pi), el = h2 && e.idx >= 0 ? h2.querySelectorAll('.nums .cd')[e.idx] : null;
+      if (el) { el.style.visibility = ''; el.animate([{ transform: 'scale(1.2)' }, { transform: 'none' }], { duration: 220, easing: 'ease-out' }); } };
+  }
   function mount(el, h) {
-    hooks = h || {}; M = null; seenSay = ''; seenStatus = {};
+    hooks = h || {}; M = null; seenSay = ''; seenStatus = {}; flights.length = 0;
     root = el.attachShadow({ mode: 'open' });
     root.innerHTML = `<link rel="stylesheet" href="table.css"><style>${vipCSS()}</style>${DEFS}<div id="phone" style="visibility:hidden"><div id="scroll"><div id="g"></div><div id="logp"></div></div></div>`;
     phone = root.querySelector('#phone'); g = root.querySelector('#g'); logp = root.querySelector('#logp');
@@ -140,20 +280,22 @@ window.Table = (() => {
     const cols = land ? (n <= 3 ? 1 : n <= 6 ? 2 : 3) : (n <= 1 ? 1 : n <= 4 ? 2 : 3);
     phone.classList.toggle('mine', !!m.mine); phone.classList.toggle('chaos', !!m.chaos); phone.dataset.env = m.over || me.status === 'active' ? '' : me.status;
     const sayKey = m.say.join('|'), fresh = sayKey !== seenSay; seenSay = sayKey;
-    const cls = p => { const was = seenStatus[p.id]; seenStatus[p.id] = p.status; return `${p.status} s-${p.raw}${was && was !== p.status && p.status !== 'active' ? ' enter' : ''}${p.box || ''}${p.off ? ' off' : ''}`; };
+    A.on = !!m.sound; if (A.g) A.g.gain.value = A.on ? 0.9 : 0;
+    S.over = m.over; S.turn = m.players.findIndex(p => p.turn); S.players = m.players; S.deck.length = m.deck;
+    const evs = [];   // a player who has just been frozen, busted or banked gets the full treatment: sound, a burst, a shower
+    const cls = (p, pi) => { const was = seenStatus[p.id]; seenStatus[p.id] = p.status; const ch = was && was !== p.status && p.status !== 'active'; if (ch) evs.push({ t: p.status, pi, f7: p.flip7 }); return `${p.status} s-${p.raw}${ch ? ' enter' : ''}${p.box || ''}${p.off ? ' off' : ''}`; };
     const hd = (p, big) => `<div class="hd"><span class="avw">${p.av}</span>${p.nm}${p.dealer ? '<span class="dl" title="Dealer">D</span>' : ''}<span class="tot">${big ? `Total <b>${p.total}</b>` : p.total}</span></div>`;
     const hand = !m.over && m.hand.length ? `<div class="hand${m.hand.length > 1 ? ' two' : ''}">${land ? '<small>Your Chaos cards<br>Tap one to play it</small>' : ''}${m.hand.map(k => `<button class="hk" data-hc="${k}" style="--c:${CH[k].c}" aria-label="${CH[k].n}">${chCard(k)}</button>`).join('')}</div>` : '';
     const acts = m.canAct ? `<button data-act="hit">HIT</button>${land ? '' : hand}<button class="stay" data-act="stay">STAY</button>` : `<div class="wait">${esc(m.wait)}</div>${land ? '' : hand}`;
     g.innerHTML = `
       <div class="top"><span class="brand">FLIP<span>7</span></span><span class="chip">Round <b>${m.round}</b></span><span class="chip">Goal <b>${m.goal}</b></span><span class="sp"></span><button class="snd q" data-a="rules" aria-label="How to play">?</button><button class="snd${m.sound ? '' : ' off'}" data-a="snd" aria-label="Sound"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4Z" fill="#fff"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M17 9l5 6M22 9l-5 6"/></svg></button><button class="snd q" data-a="leave" aria-label="Leave the game">✕</button></div>
-      <div class="me seat ${cls(me)}" data-pi="0"><div class="in">${hd(me, true)}
+      <div class="me seat ${cls(me, 0)}" data-pi="0"><div class="in">${hd(me, true)}
         <div class="nums">${row(me) || '<span class="hint">No cards yet</span>'}</div>
         <div class="ft"><span class="rs"><small>This round</small>${me.score}</span></div>
       </div>${fx(me)}</div>
       <div class="mid"><div class="deck"><span class="cd back">${FACE.back}</span><span class="cd back">${FACE.back}</span><span class="cd back">${FACE.back}</span><b class="cnt${m.deck <= 10 ? ' low' : ''}">${m.deck}<small>left</small></b>${m.peek && !m.over ? `<div class="pk${m.peek.mine ? ' mine' : ''}">${m.peek.mine && m.peek.c ? other(m.peek.c).replace(' new', '') : ''}<em>${ICON.peek}</em></div>` : ''}</div>
-        ${m.last ? `<div class="last">${other(m.last)}</div>` : ''}
         <div class="say${fresh ? ' pop' : ''}"><b>${esc(m.say[0])}</b>${esc(m.say[1])}</div></div>
-      <div class="others" style="--cols:${cols}">${others.map((p, i) => `<button class="tile seat ${cls(p)}${p.turn ? ' turn' : ''}${p.pick ? ' pick' : ''}" data-pid="${esc(p.id)}" data-pi="${i + 1}"><div class="in">${hd(p)}
+      <div class="others" style="--cols:${cols}">${others.map((p, i) => `<button class="tile seat ${cls(p, i + 1)}${p.turn ? ' turn' : ''}${p.pick ? ' pick' : ''}" data-pid="${esc(p.id)}" data-pi="${i + 1}"><div class="in">${hd(p)}
         <div class="nums">${row(p)}</div>
         <div class="ft"><span class="pips">${'<i></i>'.repeat(p.handN)}</span><span class="rs">${p.status === 'active' ? p.score : ''}</span></div>
       </div>${fx(p)}</button>`).join('')}</div>
@@ -162,7 +304,10 @@ window.Table = (() => {
     g.classList.toggle('hashand', land && !!hand);
     const kind = t => t === 'bust' ? 'r' : t === 'freeze' ? 'b' : t === 'stay' || t === 'flip7' || t === 'win' ? 'g' : t === 'chaos' || t === 'nope' ? 'p' : '';
     logp.innerHTML = `<h3>Log</h3>${[...m.log].reverse().map(e => e.type === 'round' ? `<div class="sep">${esc(e.text)}</div>` : `<div class="ln ${kind(e.type)}">${esc(e.text)}</div>`).join('')}`;
-    fitAll();
+    fitAll(); aim(); hideFlights();
+    for (const e of m.evs || []) { if (e.t === 'steal' || e.t === 'give') e.html = e.item === 'second' ? actc('second') : modc(e.item); evs.push(e); }
+    for (const e of evs) if (e.t === 'card') drawCard(e);
+    play(evs.filter(e => e.t !== 'card' && (e.pi == null || e.pi >= 0) && (e.a == null || (e.a >= 0 && e.b >= 0))));
   }
   function unmount() { root = phone = g = logp = null; M = null; }
   return { mount, update: render, unmount, mounted: () => !!phone };

@@ -308,6 +308,7 @@
   function flush() {
     const g = S.game;
     for (const l of S.pendingLog.splice(0)) {
+      if (tableOK) { tableEvent(g, l); if (l.type === 'win') { sfx('win'); confetti(); } continue; }   // the table makes its own sounds and announcements
       if (l.type !== 'deal') sfx(l.type);
       if (['bust', 'flip7', 'freeze', 'flip3', 'saved', 'win', 'reshuffle'].includes(l.type)) callout(l.text, l.type);
       if (l.type === 'second' && /gives/.test(l.text)) callout(l.text, l.type);
@@ -315,7 +316,7 @@
       if (l.type === 'flip7' || l.type === 'win') confetti();
     }
     const mine = isMine(g);
-    if (mine && !S.wasMine) { sfx('turn'); try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} }
+    if (mine && !S.wasMine) { if (!tableOK) sfx('turn'); else if (g.phase === 'turn') (S.tableEvs || (S.tableEvs = [])).push({ t: 'myturn' }); try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} }
     S.wasMine = mine;
     document.title = mine ? '▶ Your turn — Flip 7' : 'Flip 7 — play online with friends';
     render();
@@ -811,10 +812,21 @@
     const myIdx = Math.max(0, g.players.findIndex(p => p.id === S.you)), order = g.players.map((_, i) => g.players[(myIdx + i) % g.players.length]);
     const focus = focusPid(g), myTurn = g.phase === 'turn' && g.turnId === S.you, over = g.phase === 'roundEnd' || g.phase === 'gameOver';
     const nm = id => pInfo(id).name, lastLog = g.log.length ? g.log[g.log.length - 1].text : '', kind = { freeze: 'Freeze', flip3: 'Flip Three', second: 'Second Chance' };
-    const draw = g.lastDraw, freshUid = draw && draw.uid !== S.tableDrawUid ? draw.uid : 0; if (draw) S.tableDrawUid = draw.uid;
+    // what just happened, for the table's animations and sounds: the card pulled, the Chaos card played, and what flush() read from the log
+    const draw = g.lastDraw, evs = S.tableEvs ? S.tableEvs.splice(0) : [], pix = id => order.findIndex(p => p.id === id);
+    let freshUid = 0;
+    if (!S.tableInit) { S.tableInit = true; S.tableDrawUid = draw ? draw.uid : 0; S.tableCastN = g.cast ? g.cast.n : 0; evs.length = 0; }
+    else {
+      if (draw && draw.uid !== S.tableDrawUid) {
+        S.tableDrawUid = freshUid = draw.uid; const p = order[pix(draw.pid)], bc = p && p.bustCard ? 1 : 0, at = (list, off) => { const i = list.findIndex(c => c.uid === draw.uid); return i < 0 ? -1 : off + i; };
+        const idx = !p ? -1 : p.bustCard && p.bustCard.uid === draw.uid ? p.nums.length : draw.k === 'num' ? at(p.nums, 0) : draw.k === 'mod' || draw.k === 'x2' ? at(p.mods, p.nums.length + bc) : draw.k === 'second' && p.acts.some(c => c.uid === draw.uid) ? p.nums.length + bc + p.mods.length : -1;
+        evs.unshift({ t: 'card', pi: pix(draw.pid), c: ptCard(draw), idx });
+      }
+      if (g.cast && g.cast.n !== S.tableCastN) { S.tableCastN = g.cast.n; const c = g.cast; if (c.k === 'nope') evs.push({ t: 'nope', pi: pix(c.byId) }); else { evs.push({ t: 'cast', k: c.k, pi: pix(c.byId) }); if (c.k === 'peek' || c.k === 'dodge') evs.push({ t: c.k, pi: pix(c.byId) }); } }
+    }
     const players = order.map((p, i) => {
       const info = pInfo(p.id), nums = p.nums.map(c => c.v); if (p.bustCard) nums.push(p.bustCard.v);
-      return { id: p.id, av: avatarHTML(info.name, info.avatar), nm: nameHTML(info.name, i === 0 ? ' (you)' : ''), box: boxCls(info.name), total: p.total, nums, fresh: p.nums.findIndex(c => c.uid === freshUid),
+      return { id: p.id, name: info.name, av: avatarHTML(info.name, info.avatar), nm: nameHTML(info.name, i === 0 ? ' (you)' : ''), box: boxCls(info.name), total: p.total, nums, fresh: p.nums.findIndex(c => c.uid === freshUid),
         mods: p.mods.map(c => c.k === 'x2' ? 'x2' : '+' + c.v), sc: p.acts.some(c => c.k === 'second'), status: p.status === 'stayed' ? 'banked' : p.status, raw: p.status, banked: p.score, score: p.score, flip7: p.flip7,
         dealer: g.dealerId === p.id, turn: !over && focus === p.id, pick: g.phase === 'choose' && g.chooser.ownerId === S.you && !S.sent && g.chooser.targets.includes(p.id) && p.id !== S.you, handN: p.handN || 0, off: !info.connected };
     });
@@ -828,10 +840,26 @@
     const me = order[0], hand = g.chaos && me.hand && me.status === 'active' ? me.hand.map(c => c.v) : [];
     const wait = over ? '' : me.status !== 'active' ? 'You are out this round. Watching…' : myTurn ? '…' : g.phase === 'turn' ? nm(g.turnId) + ' is playing…' : g.phase === 'choose' || g.phase === 'nope' ? say[0] + ' ' + say[1] : 'Dealing…';
     return { chaos: !!g.chaos, round: g.round, goal: g.target, mine: isMine(g), over, deck: g.deck, players, hand, say, wait, canAct: myTurn && !S.sent && me.status === 'active', sound: S.sound,
-      last: draw && !over ? ptCard(draw) : null, peek: g.peekBy && !over ? { mine: g.peekBy === S.you, c: g.peek ? ptCard(g.peek) : null } : null, log: g.log };
+      evs, peek: g.peekBy && !over ? { mine: g.peekBy === S.you, c: g.peek ? ptCard(g.peek) : null } : null, log: g.log };
   }
   // the new table needs container-query units and a shadow root; a phone without them gets the earlier table
   const tableOK = !!(window.Table && window.CSS && CSS.supports && CSS.supports('width', '1cqw') && HTMLElement.prototype.attachShadow);
+  // A line of the game log, turned into something the table can animate.
+  function tableEvent(g, l) {
+    const E = S.tableEvs || (S.tableEvs = []), my = Math.max(0, g.players.findIndex(p => p.id === S.you)), n = g.players.length;
+    const pix = id => { const i = g.players.findIndex(p => p.id === id); return i < 0 ? -1 : (i - my + n) % n; };
+    const by = () => { let best = -1, len = 0; for (const p of g.players) { const nm = pInfo(p.id).name; if (l.text.startsWith(nm + ' ') && nm.length > len) { len = nm.length; best = pix(p.id); } } return best; };
+    let m;
+    if (l.type === 'flip7') E.push({ t: 'flip7', pi: pix(l.pid) });
+    else if (l.type === 'reshuffle') E.push({ t: 'shuffle' });
+    else if (l.type === 'second' && / gives a Second Chance to /.test(l.text)) E.push({ t: 'give', a: pix(l.pid), b: by(), item: 'second' });
+    else if (l.type !== 'chaos') return;
+    else if (/picked up a Chaos card$/.test(l.text)) E.push({ t: 'chaosget', pi: pix(l.pid) });
+    else if ((m = /swaps their (\d+) for .*'s (\d+)$/.exec(l.text))) E.push({ t: 'swap', a: by(), b: pix(l.pid), va: +m[2], vb: +m[1] });
+    else if ((m = /steals (a Second Chance|\+\d+|x2) from /.exec(l.text))) E.push({ t: 'steal', a: by(), b: pix(l.pid), item: m[1] === 'a Second Chance' ? 'second' : m[1] });
+    else if (/forces .* to hit$/.test(l.text)) E.push({ t: 'force', a: by(), b: pix(l.pid) });
+    else if ((m = /destroys their (\d+)$/.exec(l.text))) E.push({ t: 'burn', pi: pix(l.pid), v: +m[1] });
+  }
   const tableHooks = {
     hit() { acts.hit(); render(); }, stay() { acts.stay(); render(); }, card(k) { acts.chaos({ dataset: { k } }); },
     rules() { acts.rules(); }, snd() { acts.sound(); }, leave() { acts.leave(); }, target(pid) { acts.target({ dataset: { pid } }); render(); },
@@ -846,7 +874,7 @@
     const g = S.game;
     if (!tableOK) return renderGameOld();   // older phones keep the earlier table
     document.body.classList.toggle('my-turn', isMine(g));
-    if (!$('#tablehost')) { app.innerHTML = '<div id="tablehost"></div><div id="ov"></div>'; Table.mount($('#tablehost'), tableHooks); S.ovHTML = null; }
+    if (!$('#tablehost')) { app.innerHTML = '<div id="tablehost"></div><div id="ov"></div>'; Table.mount($('#tablehost'), tableHooks); S.ovHTML = null; S.tableInit = false; S.tableEvs = []; }
     Table.update(tableModel(g));
     const ov = overlayHTML(g);   // dialogs are only redrawn when they change, so they do not flicker on every update
     if (ov !== S.ovHTML) { S.ovHTML = ov; $('#ov').innerHTML = ov; }
