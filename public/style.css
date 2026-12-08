@@ -456,8 +456,6 @@ body.in-cer #callout { display: none; }
 .seat.vipbox-supa::before, .plist li.vipbox-supa::before { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; pointer-events: none;
   background: linear-gradient(105deg, transparent 42%, #ffffff26 50%, transparent 58%), repeating-linear-gradient(115deg, transparent 0 13px, #22e0ff10 13px 14px), radial-gradient(120px 70px at 100% 0, #ff3df233, transparent 70%), radial-gradient(120px 70px at 0 100%, #22e0ff2e, transparent 70%);
   background-size: 260% 100%, auto, auto, auto; animation: supasheen 3.4s linear infinite; }
-.seat.vipbox-supa::after, .plist li.vipbox-supa::after { content: "MC ⚡"; position: absolute; top: -10px; right: 12px; z-index: 2; font: 900 .6rem/1 Orbitron, "Lucida Console", monospace; letter-spacing: .14em; padding: 4px 8px 3px; border-radius: 999px; color: #0b0620;
-  background: linear-gradient(90deg, #22e0ff, #b6fff9, #ff3df2); box-shadow: 0 0 10px #22e0ffaa, 0 2px 0 #0006; }
 /* what is happening to him still has to read: his turn, being picked, frozen, banked, the bust shake */
 .seat.vipbox-supa.s-stayed { border-color: #2ee6c5; }
 .seat.vipbox-supa.s-frozen { border-color: var(--ice); background: linear-gradient(160deg, #24406e, var(--panel) 70%); }
