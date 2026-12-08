@@ -717,6 +717,7 @@
     if (S.modal === 'rules') return rulesHTML();
     if (S.modal === 'leave') return `<div class="overlay"><div class="modal"><h2>Leave the game?</h2><p class="sub">Your turns will be skipped for the rest of the game.</p><div class="row"><button class="btn ghost" data-act="close">Keep playing</button><button class="btn pink" data-act="leave-yes">Leave</button></div></div></div>`;
     if (g && g.phase === 'nope' && g.nope.pid === S.you && !S.nopeSent) return nopeHTML(g);
+    if (g && g.phase === 'choose' && g.chooser.ownerId === S.you && !S.sent && window.Table && $('#tablehost')) return chooseHTML(g);
     if (S.modal === 'chaos' && g && S.cx && g.players.some(p => p.id === S.you && p.hand && p.hand.some(c => c.v === S.cx.k))) return chaosHTML(g);
     if (!g || performance.now() < S.overlayAt) return '';
     if (g.phase !== 'roundEnd' && g.phase !== 'gameOver') return '';
@@ -745,7 +746,7 @@
   function rulesHTML() {
     return `<div class="overlay" data-act="close"><div class="modal rules" data-stop><h2>How to play</h2>
       <p class="sub">Push your luck — don't flip the same number twice.</p>
-      <h3>Your turn</h3><p><b>Flip</b> to take another card, or <b>Stay</b> to bank your points and sit out the rest of the round. Flip a number you already have and you <b>bust</b>: zero for the round.</p>
+      <h3>Your turn</h3><p><b>Hit</b> to take another card, or <b>Stay</b> to bank your points and sit out the rest of the round. Flip a number you already have and you <b>bust</b>: zero for the round.</p>
       <h3>Flip 7</h3><p>Collect 7 different numbers and the round ends on the spot — you get a 15-point bonus.</p>
       <h3>The deck (94 cards)</h3><p>Numbers 0–12. There are twelve 12s, eleven 11s … one 1, and a single 0, so high cards are worth more but riskier.</p>
       <h3>Special cards</h3><ul>
@@ -804,7 +805,54 @@
     </div></div>${S.modal === 'note' ? noteHTML() : S.modal === 'rules' ? rulesHTML() : ''}`;
   }
 
+  // ---------- the table: the no-scroll phone layout, drawn by table.js from this model ----------
+  const ptCard = c => c.k === 'num' ? { k: 'n', v: c.v } : c.k === 'mod' ? { k: 'm', v: '+' + c.v } : c.k === 'x2' ? { k: 'm', v: 'x2' } : c.k === 'chaos' ? { k: 'c', v: c.v || '?' } : { k: 'a', v: c.k };
+  function tableModel(g) {
+    const myIdx = Math.max(0, g.players.findIndex(p => p.id === S.you)), order = g.players.map((_, i) => g.players[(myIdx + i) % g.players.length]);
+    const focus = focusPid(g), myTurn = g.phase === 'turn' && g.turnId === S.you, over = g.phase === 'roundEnd' || g.phase === 'gameOver';
+    const nm = id => pInfo(id).name, lastLog = g.log.length ? g.log[g.log.length - 1].text : '', kind = { freeze: 'Freeze', flip3: 'Flip Three', second: 'Second Chance' };
+    const draw = g.lastDraw, freshUid = draw && draw.uid !== S.tableDrawUid ? draw.uid : 0; if (draw) S.tableDrawUid = draw.uid;
+    const players = order.map((p, i) => {
+      const info = pInfo(p.id), nums = p.nums.map(c => c.v); if (p.bustCard) nums.push(p.bustCard.v);
+      return { id: p.id, av: avatarHTML(info.name, info.avatar), nm: nameHTML(info.name, i === 0 ? ' (you)' : ''), box: boxCls(info.name), total: p.total, nums, fresh: p.nums.findIndex(c => c.uid === freshUid),
+        mods: p.mods.map(c => c.k === 'x2' ? 'x2' : '+' + c.v), sc: p.acts.some(c => c.k === 'second'), status: p.status === 'stayed' ? 'banked' : p.status, raw: p.status, banked: p.score, score: p.score, flip7: p.flip7,
+        dealer: g.dealerId === p.id, turn: !over && focus === p.id, pick: g.phase === 'choose' && g.chooser.ownerId === S.you && !S.sent && g.chooser.targets.includes(p.id) && p.id !== S.you, handN: p.handN || 0, off: !info.connected };
+    });
+    let say;
+    if (g.phase === 'turn') say = myTurn ? ['Your turn', g.peek ? 'You peeked. Hit or stay?' : 'Hit or stay?'] : [nm(g.turnId), g.peekBy === g.turnId ? 'peeked at the top card…' : 'is playing…'];
+    else if (g.phase === 'choose') say = g.chooser.ownerId === S.you ? ['You drew ' + kind[g.chooser.card.k], 'Pick who gets it'] : [nm(g.chooser.ownerId), `drew ${kind[g.chooser.card.k]} and is choosing…`];
+    else if (g.phase === 'nope') say = [g.nope.byId === S.you ? 'You' : nm(g.nope.byId), `${g.nope.byId === S.you ? 'play' : 'plays'} ${EFFECT[g.nope.kind]} on ${g.nope.pid === S.you ? 'you' : nm(g.nope.pid)}`];
+    else if (over) say = g.phase === 'gameOver' ? [nm(g.winnerId) + ' wins!', ''] : ['Round over', 'Scores are banked'];
+    else if (g.flip3) say = [g.flip3.pid === S.you ? 'You are flipping three' : nm(g.flip3.pid) + ' is flipping three', `${g.flip3.left} more to go`];
+    else say = ['Round ' + g.round, lastLog];
+    const me = order[0], hand = g.chaos && me.hand && me.status === 'active' ? me.hand.map(c => c.v) : [];
+    const wait = over ? '' : me.status !== 'active' ? 'You are out this round. Watching…' : myTurn ? '…' : g.phase === 'turn' ? nm(g.turnId) + ' is playing…' : g.phase === 'choose' || g.phase === 'nope' ? say[0] + ' ' + say[1] : 'Dealing…';
+    return { chaos: !!g.chaos, round: g.round, goal: g.target, mine: isMine(g), over, deck: g.deck, players, hand, say, wait, canAct: myTurn && !S.sent && me.status === 'active', sound: S.sound,
+      last: draw && !over ? ptCard(draw) : null, peek: g.peekBy && !over ? { mine: g.peekBy === S.you, c: g.peek ? ptCard(g.peek) : null } : null, log: g.log };
+  }
+  // the new table needs container-query units and a shadow root; a phone without them gets the earlier table
+  const tableOK = !!(window.Table && window.CSS && CSS.supports && CSS.supports('width', '1cqw') && HTMLElement.prototype.attachShadow);
+  const tableHooks = {
+    hit() { acts.hit(); render(); }, stay() { acts.stay(); render(); }, card(k) { acts.chaos({ dataset: { k } }); },
+    rules() { acts.rules(); }, snd() { acts.sound(); }, leave() { acts.leave(); }, target(pid) { acts.target({ dataset: { pid } }); render(); },
+  };
+  // You drew Freeze, Flip Three or a spare Second Chance: who gets it?
+  function chooseHTML(g) {
+    const c = g.chooser, k = { freeze: 'Freeze', flip3: 'Flip Three', second: 'Second Chance' }[c.card.k];
+    const what = c.card.k === 'freeze' ? 'They bank their points and are out of the round.' : c.card.k === 'flip3' ? 'They must flip the next three cards.' : 'You already hold one, so it goes to someone else.';
+    return `<div class="overlay"><div class="modal chaosm"><div class="chhead">${cardHTML(c.card, '', true)}<div><h2>You drew ${k}</h2><p class="sub">${what}</p></div></div><p class="chq">Who gets it?</p><div class="chlist">${c.targets.map(id => `<button class="btn ghost" data-act="target" data-pid="${id}"><span class="chwho">${avatarHTML(pInfo(id).name, pInfo(id).avatar)}${id === S.you ? '<span class="nm">Myself</span>' : nameHTML(pInfo(id).name)}</span></button>`).join('')}</div></div></div>`;
+  }
   function renderGame() {
+    const g = S.game;
+    if (!tableOK) return renderGameOld();   // older phones keep the earlier table
+    document.body.classList.toggle('my-turn', isMine(g));
+    if (!$('#tablehost')) { app.innerHTML = '<div id="tablehost"></div><div id="ov"></div>'; Table.mount($('#tablehost'), tableHooks); S.ovHTML = null; }
+    Table.update(tableModel(g));
+    const ov = overlayHTML(g);   // dialogs are only redrawn when they change, so they do not flicker on every update
+    if (ov !== S.ovHTML) { S.ovHTML = ov; $('#ov').innerHTML = ov; }
+  }
+
+  function renderGameOld() {
     const g = S.game, r = S.room;
     const myIdx = g.players.findIndex(p => p.id === S.you);
     const order = g.players.map((_, i) => g.players[(myIdx + 1 + i) % g.players.length]);
@@ -911,7 +959,7 @@
     share() { try { navigator.share({ title: 'Flip 7', text: 'Join my Flip 7 game!', url: inviteLink() }).catch(() => {}); } catch (e) {} },
     hit() { send({ t: 'hit' }); lockActions(); },
     stay() { send({ t: 'stay' }); lockActions(); },
-    target(el) { send({ t: 'target', pid: el.dataset.pid }); },
+    target(el) { send({ t: 'target', pid: el.dataset.pid }); if (window.Table && $('#tablehost')) { S.sent = true; render(); } },
     next() { send({ t: 'next' }); },
     'aw-replay'(el) { replayAwards([Number(el.dataset.i)]); },
     'aw-all'() { replayAwards(S.game.awards.map((_, i) => i)); },

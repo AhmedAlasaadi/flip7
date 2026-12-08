@@ -5,7 +5,7 @@ Online multiplayer version of the card game Flip 7. Create a private room, share
 - **Rules:** `engine.js`. **Rooms, lobby, turns, reconnects:** `room.js`. Both are shared by two interchangeable servers:
   - `worker/index.js` — Cloudflare Workers + Durable Objects (one object per room; rooms are saved, so they survive restarts).
   - `server.js` — plain Node.js + WebSockets (`ws`), for Render, a laptop or any Node host.
-- **Client:** plain HTML/CSS/JS in `public/`, no build step.
+- **Client:** plain HTML/CSS/JS in `public/`, no build step. The game table is `public/table.js` with `public/table.css`: a no-scroll phone layout (upright and sideways) with the frozen, busted and banked looks, drawn inside a shadow root from a model that `app.js` builds out of the server's state. Phones without container-query units fall back to the earlier table in `app.js`.
 
 ## Chaos mode
 

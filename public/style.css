@@ -544,3 +544,5 @@ body.chaos::before { background: radial-gradient(1100px 700px at 50% 105%, #c9ad
 body.chaos.my-turn .me .seat { border-color: #c9adff; box-shadow: 0 0 0 3px #c9adff55, 0 0 46px #c9adff77; }
 body.chaos.my-turn .felt { border-color: #c9adff; box-shadow: inset 0 0 60px #c9adff44, 0 0 40px #c9adff55; }
 @media (prefers-reduced-motion: reduce) { .hk, .nopebar i { animation: none; } }
+/* the game table (table.js) fills the screen; dialogs and the awards sit above it */
+#tablehost { position: fixed; inset: 0; z-index: 1; }
