@@ -283,7 +283,7 @@
       return;
     }
     if (g.phase !== 'nope') { S.nopeSent = false; S.nopeAt = 0; } else if (!S.nopeAt) S.nopeAt = now;
-    if (S.modal === 'chaos' && (g.phase === 'roundEnd' || g.phase === 'gameOver')) S.modal = null;
+    if ((S.modal === 'chaos' || S.modal === 'hand') && (g.phase === 'roundEnd' || g.phase === 'gameOver')) S.modal = null;
     const fresh = g.log.filter(l => l.n > S.lastSeq);
     if (fresh.length) S.lastSeq = fresh[fresh.length - 1].n;
     S.pendingLog.push(...fresh);
@@ -687,17 +687,31 @@
     if (!g.chaos || !me.hand || !me.hand.length) return '';
     return `<div class="hand"><span class="hl">Your Chaos cards<small>Tap one to play it</small></span>${me.hand.map(c => `<button class="hk ${cant(g, me, c.v) ? 'wait' : ''}" data-act="chaos" data-k="${c.v}" aria-label="${CH[c.v][0]}">${cardHTML({ k: 'chaos', v: c.v }, '', true)}</button>`).join('')}</div>`;
   }
+  // Where a player stands, for the dialogs that cover the table: their total, this round's points and how many numbers they hold.
+  function standHTML(g, id) {
+    const p = g.players.find(q => q.id === id); if (!p) return '';
+    const top = Math.max(...g.players.map(q => q.total)), lead = top > 0 && p.total === top && g.players.filter(q => q.total === top).length === 1;
+    return `<span class="chsc">${lead ? '<i class="lead">1st</i>' : ''}<b>${p.total}</b> total<em>+${p.score} this round · ${p.nums.length} card${p.nums.length === 1 ? '' : 's'}</em></span>`;
+  }
+  // My Chaos cards, opened from the stack in my panel: each one with what it does and a button to play it.
+  function handSheetHTML(g) {
+    const me = g.players.find(p => p.id === S.you);
+    return `<div class="overlay top" data-act="close"><div class="modal chaosm sheet" data-stop><div class="shhead"><h2>Your Chaos cards</h2><button class="shx" data-act="close" aria-label="Close">✕</button></div>${me.hand.map(c => {
+      const [name, col, text] = CH[c.v], no = me.status !== 'active' ? 'You are out of this round.' : c.v === 'nope' ? 'Nothing to press. It will ask you.' : cant(g, me, c.v);
+      return `<div class="shcard">${cardHTML({ k: 'chaos', v: c.v }, '', true)}<div class="shtxt"><h3 style="color:${col}">${name}</h3><p>${text}</p>${no ? `<p class="shno">${no}</p>` : `<button class="btn primary small" data-act="ch-play" data-k="${c.v}">Play ${name}</button>`}</div></div>`;
+    }).join('')}<p class="chq">You can hold two. They last the round.</p></div></div>`;
+  }
   function chaosHTML(g) {
     const x = S.cx, me = g.players.find(p => p.id === S.you), [name, col, text] = CH[x.k], no = me.status !== 'active' ? 'You are out of this round.' : cant(g, me, x.k);
-    const who = q => `<span class="chwho">${avatarHTML(pInfo(q.id).name, pInfo(q.id).avatar)}${nameHTML(pInfo(q.id).name)}</span>`;
+    const who = q => `<span class="chwho">${avatarHTML(pInfo(q.id).name, pInfo(q.id).avatar)}${nameHTML(pInfo(q.id).name)}</span>${standHTML(g, q.id)}`, grp = q => `<div class="chhd">${who(q)}</div>`;
     const pickC = (c, attrs) => `<button class="chpick" ${attrs}>${cardHTML(c, '', true)}</button>`;
     let body;
     if (no) body = `<p class="chq">${no}</p>`;
     else if (x.k === 'peek' || x.k === 'dodge') body = `<button class="btn primary" style="width:100%" data-act="ch-go">Play ${name}</button>`;
     else if (x.k === 'burn') body = `<p class="chq">Pick the card to destroy</p><div class="chrow">${me.nums.map(c => pickC(c, `data-act="ch-go" data-v="${c.v}"`)).join('')}</div>`;
     else if (x.k === 'force') body = `<p class="chq">Who has to hit?</p><div class="chlist">${rivals(g).map(q => `<button class="btn ghost" data-act="ch-go" data-pid="${q.id}">${who(q)}</button>`).join('')}</div>`;
-    else if (x.k === 'steal') body = `<p class="chq">Pick what you take</p>${stealOpts(g, me).map(o => `<div class="chgrp">${who(o.q)}<div class="chrow">${o.items.map(c => pickC(c, `data-act="ch-go" data-pid="${o.q.id}" data-item="${c.k === 'second' ? 'second' : c.uid}"`)).join('')}</div></div>`).join('')}`;
-    else if (x.take == null) body = `<p class="chq">Pick the card you want</p>${swapOpts(g, me).map(o => `<div class="chgrp">${who(o.q)}<div class="chrow">${o.take.map(c => pickC(c, `data-act="ch-take" data-pid="${o.q.id}" data-v="${c.v}"`)).join('')}</div></div>`).join('')}`;
+    else if (x.k === 'steal') body = `<p class="chq">Pick what you take</p>${stealOpts(g, me).map(o => `<div class="chgrp">${grp(o.q)}<div class="chrow">${o.items.map(c => pickC(c, `data-act="ch-go" data-pid="${o.q.id}" data-item="${c.k === 'second' ? 'second' : c.uid}"`)).join('')}</div></div>`).join('')}`;
+    else if (x.take == null) body = `<p class="chq">Pick the card you want</p>${swapOpts(g, me).map(o => `<div class="chgrp">${grp(o.q)}<div class="chrow">${o.take.map(c => pickC(c, `data-act="ch-take" data-pid="${o.q.id}" data-v="${c.v}"`)).join('')}</div></div>`).join('')}`;
     else { const t = g.players.find(p => p.id === x.pid); body = `<p class="chq">Pick the card you give ${esc(pInfo(t.id).name)} for their ${x.take}</p><div class="chrow">${me.nums.filter(c => c.v !== x.take && !hasV(t, c.v)).map(c => pickC(c, `data-act="ch-go" data-v="${c.v}"`)).join('')}</div>`; }
     return `<div class="overlay" data-act="close"><div class="modal chaosm" data-stop><div class="chhead">${cardHTML({ k: 'chaos', v: x.k }, '', true)}<div><h2 style="color:${col}">${name}</h2><p class="sub">${text}</p></div></div>${body}<button class="btn ghost" style="width:100%;margin-top:14px" data-act="close">${no ? 'Close' : 'Cancel'}</button></div></div>`;
   }
@@ -719,6 +733,7 @@
     if (S.modal === 'leave') return `<div class="overlay"><div class="modal"><h2>Leave the game?</h2><p class="sub">Your turns will be skipped for the rest of the game.</p><div class="row"><button class="btn ghost" data-act="close">Keep playing</button><button class="btn pink" data-act="leave-yes">Leave</button></div></div></div>`;
     if (g && g.phase === 'nope' && g.nope.pid === S.you && !S.nopeSent) return nopeHTML(g);
     if (g && g.phase === 'choose' && g.chooser.ownerId === S.you && !S.sent && window.Table && $('#tablehost')) return chooseHTML(g);
+    if (S.modal === 'hand' && g && g.players.some(p => p.id === S.you && p.hand && p.hand.length)) return handSheetHTML(g);
     if (S.modal === 'chaos' && g && S.cx && g.players.some(p => p.id === S.you && p.hand && p.hand.some(c => c.v === S.cx.k))) return chaosHTML(g);
     if (!g || performance.now() < S.overlayAt) return '';
     if (g.phase !== 'roundEnd' && g.phase !== 'gameOver') return '';
@@ -861,14 +876,14 @@
     else if ((m = /destroys their (\d+)$/.exec(l.text))) E.push({ t: 'burn', pi: pix(l.pid), v: +m[1] });
   }
   const tableHooks = {
-    hit() { acts.hit(); render(); }, stay() { acts.stay(); render(); }, card(k) { acts.chaos({ dataset: { k } }); },
+    hit() { acts.hit(); render(); }, stay() { acts.stay(); render(); }, card(k) { acts.chaos({ dataset: { k } }); }, tray() { S.modal = 'hand'; render(); },
     rules() { acts.rules(); }, snd() { acts.sound(); }, leave() { acts.leave(); }, target(pid) { acts.target({ dataset: { pid } }); render(); },
   };
   // You drew Freeze, Flip Three or a spare Second Chance: who gets it?
   function chooseHTML(g) {
     const c = g.chooser, k = { freeze: 'Freeze', flip3: 'Flip Three', second: 'Second Chance' }[c.card.k];
     const what = c.card.k === 'freeze' ? 'They bank their points and are out of the round.' : c.card.k === 'flip3' ? 'They must flip the next three cards.' : 'You already hold one, so it goes to someone else.';
-    return `<div class="overlay"><div class="modal chaosm"><div class="chhead">${cardHTML(c.card, '', true)}<div><h2>You drew ${k}</h2><p class="sub">${what}</p></div></div><p class="chq">Who gets it?</p><div class="chlist">${c.targets.map(id => `<button class="btn ghost" data-act="target" data-pid="${id}"><span class="chwho">${avatarHTML(pInfo(id).name, pInfo(id).avatar)}${id === S.you ? '<span class="nm">Myself</span>' : nameHTML(pInfo(id).name)}</span></button>`).join('')}</div></div></div>`;
+    return `<div class="overlay"><div class="modal chaosm"><div class="chhead">${cardHTML(c.card, '', true)}<div><h2>You drew ${k}</h2><p class="sub">${what}</p></div></div><p class="chq">Who gets it?</p><div class="chlist">${c.targets.map(id => `<button class="btn ghost" data-act="target" data-pid="${id}"><span class="chwho">${avatarHTML(pInfo(id).name, pInfo(id).avatar)}${id === S.you ? '<span class="nm">Myself</span>' : nameHTML(pInfo(id).name)}</span>${standHTML(g, id)}</button>`).join('')}</div></div></div>`;
   }
   function renderGame() {
     const g = S.game;
@@ -967,6 +982,8 @@
     mode(el) { send({ t: 'config', mode: el.dataset.v }); },
     // Chaos cards: tap one in your hand, answer what it needs, and it is played
     chaos(el) { S.cx = { k: el.dataset.k }; S.modal = 'chaos'; render(); },
+    // from the opened hand: Peek and Dodge need nothing more, the others go on to ask what they need
+    'ch-play'(el) { const k = el.dataset.k; S.cx = { k }; if (k === 'peek' || k === 'dodge') return acts['ch-go'](el); S.modal = 'chaos'; render(); },
     'ch-take'(el) { S.cx.pid = el.dataset.pid; S.cx.take = Number(el.dataset.v); render(); },
     'ch-go'(el) {
       const x = S.cx, d = el.dataset, m = { t: 'play', k: x.k };

@@ -2,7 +2,7 @@
 // server. It lives in a shadow root, so its styles (table.css) and the rest of the site's never touch.
 window.Table = (() => {
   'use strict';
-  let root = null, phone = null, g = null, logp = null, hooks = {}, M = null, seenSay = '', seenStatus = {};
+  let root = null, phone = null, g = null, logp = null, hooks = {}, M = null, seenSay = '', seenStatus = {}, logOpen = false;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // ---------- Chaos mode cards ----------
   const CH = {
@@ -94,7 +94,7 @@ window.Table = (() => {
     return '';
   }
   // what the play test's effects read from its game state
-  const S = { over: false, turn: -1, players: [], deck: { length: 0 }, say: ['', ''], seen: null, log: [] };
+  const S = { over: false, turn: -1, players: [], deck: { length: 0 }, say: ['', ''], seen: null, log: [] }, drawLog = () => {};   // the play test redrew its own log after a reshuffle; here the log is drawn from the server's
   const A = { on: true, ctx: null, last: {} };
   function unlock() {
     if (!A.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; A.ctx = new C(); const cp = A.ctx.createDynamicsCompressor(); A.g = A.ctx.createGain(); A.g.gain.value = A.on ? 0.9 : 0; A.g.connect(cp); cp.connect(A.ctx.destination);
@@ -256,8 +256,9 @@ window.Table = (() => {
       f.remove(); const h2 = hostOf(e.pi), el = h2 && e.idx >= 0 ? h2.querySelectorAll('.nums .cd')[e.idx] : null;
       if (el) { el.style.visibility = ''; el.animate([{ transform: 'scale(1.2)' }, { transform: 'none' }], { duration: 220, easing: 'ease-out' }); } };
   }
+  function setLog(on) { logOpen = on; if (phone) phone.classList.toggle('logopen', on); if (on && logp) logp.scrollTop = 0; }
   function mount(el, h) {
-    hooks = h || {}; M = null; seenSay = ''; seenStatus = {}; flights.length = 0;
+    hooks = h || {}; M = null; seenSay = ''; seenStatus = {}; flights.length = 0; logOpen = false;
     root = el.attachShadow({ mode: 'open' });
     root.innerHTML = `<link rel="stylesheet" href="table.css"><style>${vipCSS()}</style>${DEFS}<div id="phone" style="visibility:hidden"><div id="scroll"><div id="g"></div><div id="logp"></div></div></div>`;
     phone = root.querySelector('#phone'); g = root.querySelector('#g'); logp = root.querySelector('#logp');
@@ -265,7 +266,11 @@ window.Table = (() => {
     const show = () => { if (phone) { phone.style.visibility = ''; fit(); } };
     root.querySelector('link').addEventListener('load', show); root.querySelector('link').addEventListener('error', show); setTimeout(show, 2500);
     phone.addEventListener('click', e => {
-      const b = e.target.closest('button'); if (!b) return;
+      const b = e.target.closest('button');
+      // the log is a drawer: the narration in the middle opens it, a tap anywhere outside closes it
+      if (logOpen && !(e.target.closest('#logp') && !(b && b.dataset.a === 'log'))) { setLog(false); return; }
+      if (!b) return;
+      if (b.dataset.a === 'log') return setLog(!logOpen);
       if (b.dataset.act) return hooks[b.dataset.act] && hooks[b.dataset.act]();
       if (b.dataset.hc) return hooks.card && hooks.card(b.dataset.hc);
       if (b.dataset.a) return hooks[b.dataset.a] && hooks[b.dataset.a]();
@@ -285,29 +290,28 @@ window.Table = (() => {
     const evs = [];   // a player who has just been frozen, busted or banked gets the full treatment: sound, a burst, a shower
     const cls = (p, pi) => { const was = seenStatus[p.id]; seenStatus[p.id] = p.status; const ch = was && was !== p.status && p.status !== 'active'; if (ch) evs.push({ t: p.status, pi, f7: p.flip7 }); return `${p.status} s-${p.raw}${ch ? ' enter' : ''}${p.box || ''}${p.off ? ' off' : ''}`; };
     const hd = (p, big) => `<div class="hd"><span class="avw">${p.av}</span>${p.nm}${p.dealer ? '<span class="dl" title="Dealer">D</span>' : ''}<span class="tot">${big ? `Total <b>${p.total}</b>` : p.total}</span></div>`;
-    const hand = !m.over && m.hand.length ? `<div class="hand${m.hand.length > 1 ? ' two' : ''}">${land ? '<small>Your Chaos cards<br>Tap one to play it</small>' : ''}${m.hand.map(k => `<button class="hk" data-hc="${k}" style="--c:${CH[k].c}" aria-label="${CH[k].n}">${chCard(k)}</button>`).join('')}</div>` : '';
-    const acts = m.canAct ? `<button data-act="hit">HIT</button>${land ? '' : hand}<button class="stay" data-act="stay">STAY</button>` : `<div class="wait">${esc(m.wait)}</div>${land ? '' : hand}`;
+    // my Chaos cards are a small stack in my panel; tapping it opens them with what each one does
+    const tray = !m.over && m.hand.length ? `<button class="tray" data-a="tray" aria-label="Your Chaos cards: ${m.hand.map(k => CH[k].n).join(', ')}. Tap to open">${m.hand.map(k => `<span class="tc">${chCard(k)}</span>`).join('')}<span class="tl"><b>Chaos cards</b>Tap to open ▾</span></button>` : '';
+    const acts = m.canAct ? `<button data-act="hit">HIT</button><button class="stay" data-act="stay">STAY</button>` : `<div class="wait">${esc(m.wait)}</div>`;
     g.innerHTML = `
       <div class="top"><span class="brand">FLIP<span>7</span></span><span class="chip">Round <b>${m.round}</b></span><span class="chip">Goal <b>${m.goal}</b></span><span class="sp"></span><button class="snd q" data-a="rules" aria-label="How to play">?</button><button class="snd${m.sound ? '' : ' off'}" data-a="snd" aria-label="Sound"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4Z" fill="#fff"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M17 9l5 6M22 9l-5 6"/></svg></button><button class="snd q" data-a="leave" aria-label="Leave the game">✕</button></div>
       <div class="me seat ${cls(me, 0)}" data-pi="0"><div class="in">${hd(me, true)}
         <div class="nums">${row(me) || '<span class="hint">No cards yet</span>'}</div>
-        <div class="ft"><span class="rs"><small>This round</small>${me.score}</span></div>
+        <div class="ft">${tray}<span class="rs"><small>This round</small>${me.score}</span></div>
       </div>${fx(me)}</div>
       <div class="mid"><div class="deck"><span class="cd back">${FACE.back}</span><span class="cd back">${FACE.back}</span><span class="cd back">${FACE.back}</span><b class="cnt${m.deck <= 10 ? ' low' : ''}">${m.deck}<small>left</small></b>${m.peek && !m.over ? `<div class="pk${m.peek.mine ? ' mine' : ''}">${m.peek.mine && m.peek.c ? other(m.peek.c).replace(' new', '') : ''}<em>${ICON.peek}</em></div>` : ''}</div>
-        <div class="say${fresh ? ' pop' : ''}"><b>${esc(m.say[0])}</b>${esc(m.say[1])}</div></div>
+        <button class="say${fresh ? ' pop' : ''}" data-a="log" aria-label="Open the log"><b>${esc(m.say[0])}</b>${esc(m.say[1])}<i class="lg">Log ▾</i></button></div>
       <div class="others" style="--cols:${cols}">${others.map((p, i) => `<button class="tile seat ${cls(p, i + 1)}${p.turn ? ' turn' : ''}${p.pick ? ' pick' : ''}" data-pid="${esc(p.id)}" data-pi="${i + 1}"><div class="in">${hd(p)}
         <div class="nums">${row(p)}</div>
         <div class="ft"><span class="pips">${'<i></i>'.repeat(p.handN)}</span><span class="rs">${p.status === 'active' ? p.score : ''}</span></div>
       </div>${fx(p)}</button>`).join('')}</div>
-      <div class="more">Log ⌄</div>
-      <div class="acts">${acts}</div>${land ? hand : ''}`;
-    g.classList.toggle('hashand', land && !!hand);
+      <div class="acts">${acts}</div>`;
     const kind = t => t === 'bust' ? 'r' : t === 'freeze' ? 'b' : t === 'stay' || t === 'flip7' || t === 'win' ? 'g' : t === 'chaos' || t === 'nope' ? 'p' : '';
-    logp.innerHTML = `<h3>Log</h3>${[...m.log].reverse().map(e => e.type === 'round' ? `<div class="sep">${esc(e.text)}</div>` : `<div class="ln ${kind(e.type)}">${esc(e.text)}</div>`).join('')}`;
+    logp.innerHTML = `<button class="lh" data-a="log"><b>Log</b><span>Close ▾</span></button>${[...m.log].reverse().map(e => e.type === 'round' ? `<div class="sep">${esc(e.text)}</div>` : `<div class="ln ${kind(e.type)}">${esc(e.text)}</div>`).join('')}`;
     fitAll(); aim(); hideFlights();
     for (const e of m.evs || []) { if (e.t === 'steal' || e.t === 'give') e.html = e.item === 'second' ? actc('second') : modc(e.item); evs.push(e); }
     for (const e of evs) if (e.t === 'card') drawCard(e);
-    play(evs.filter(e => e.t !== 'card' && (e.pi == null || e.pi >= 0) && (e.a == null || (e.a >= 0 && e.b >= 0))));
+    try { play(evs.filter(e => e.t !== 'card' && (e.pi == null || e.pi >= 0) && (e.a == null || (e.a >= 0 && e.b >= 0)))); } catch (err) { console.error('table effect', err); }   // an effect must never stop the table from updating
   }
   function unmount() { root = phone = g = logp = null; M = null; }
   return { mount, update: render, unmount, mounted: () => !!phone };

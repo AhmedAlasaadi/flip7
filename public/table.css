@@ -299,3 +299,19 @@
   .top { font-size: clamp(11px, min(2.1cqh, 3.5cqw), 15px); gap: 1.6cqw; }   /* three round buttons instead of the play test's one: let the bar shrink with the width */
   .top .snd.q { font-weight: 900; font-size: 1.05em; color: #fff; }
   .acts .wait { min-height: 2.4em; }
+  /* my Chaos cards: a stack in my panel that opens */
+  .tray { display: flex; align-items: center; gap: 2cqw; padding: 0; background: none; text-align: left; min-width: 0; }
+  .tray .tc { display: block; flex: none; } .tray .tc .cd { height: 17cqh; animation: hkglow 1.8s ease-in-out infinite; }
+  .tray .tc:nth-child(1) { rotate: -6deg; } .tray .tc:nth-child(2) { rotate: 5deg; margin-left: -2.4cqw; }
+  .tray .tl { font-size: clamp(10px, 5.4cqh, 13px); font-weight: 600; color: var(--mute); line-height: 1.25; white-space: nowrap; } .tray .tl b { display: block; color: #e7d2ff; font-weight: 700; }
+  .tray:active { transform: scale(.95); }
+  /* the narration in the middle is also the way into the log */
+  button.say { background: none; padding: 0; text-align: left; } .say .lg { display: block; font-style: normal; font-size: .72em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #ffffff8c; margin-top: .25em; }
+  /* the log: a drawer that slides up over the table, so nothing needs scrolling */
+  #scroll { overflow: hidden; scroll-snap-type: none; }
+  #logp { position: absolute; left: 0; right: 0; bottom: 0; z-index: 45; min-height: 0; max-height: 68%; overflow-y: auto; padding: 0 max(2.5cqw, 12px) 22px; background: color-mix(in srgb, var(--bg) 93%, #000); border-top: 2px solid var(--line); border-radius: 18px 18px 0 0;
+    box-shadow: 0 -14px 44px #000b; transform: translateY(102%); transition: transform .28s cubic-bezier(.2, .9, .3, 1); scrollbar-width: none; }
+  #phone.logopen #logp { transform: none; }
+  #logp .lh { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px 4px 8px; background: inherit; color: var(--ink); font-size: 15px; letter-spacing: .1em; text-transform: uppercase; }
+  #logp .lh span { color: var(--mute); font-size: 12px; font-weight: 600; }
+  .land #logp { left: auto; width: 58%; border-radius: 18px 0 0 0; border-left: 2px solid var(--line); grid-template-columns: 1fr; } .land #logp .lh { grid-column: 1 / -1; }
