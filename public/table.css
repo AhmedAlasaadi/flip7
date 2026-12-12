@@ -300,11 +300,11 @@
   .top .snd.q { font-weight: 900; font-size: 1.05em; color: #fff; }
   .acts .wait { min-height: 2.4em; }
   /* my Chaos cards: a stack in my panel that opens */
-  .tray { display: flex; align-items: center; gap: 2cqw; padding: 0; background: none; text-align: left; min-width: 0; }
-  .tray .tc { display: block; flex: none; } .tray .tc .cd { height: 17cqh; animation: hkglow 1.8s ease-in-out infinite; }
-  .tray .tc:nth-child(1) { rotate: -6deg; } .tray .tc:nth-child(2) { rotate: 5deg; margin-left: -2.4cqw; }
-  .tray .tl { font-size: clamp(10px, 5.4cqh, 13px); font-weight: 600; color: var(--mute); line-height: 1.25; white-space: nowrap; } .tray .tl b { display: block; color: #e7d2ff; font-weight: 700; }
-  .tray:active { transform: scale(.95); }
+  .tray { position: relative; display: block; flex: none; padding: 0; background: none; height: 25cqh; aspect-ratio: 5/7; margin: -4cqh 0 0 2.5cqw; }
+  .tray .tc { position: absolute; inset: 0; display: block; } .tray .tc .cd { height: 100%; animation: hkglow 1.8s ease-in-out infinite; }
+  .tray .tc.under { rotate: -10deg; translate: -16% 3%; } .tray .tc.under .cd { animation: none; filter: brightness(.78); }
+  .tray .tn { position: absolute; right: -26%; top: -16%; min-width: 1.55em; height: 1.55em; padding: 0 .3em; border-radius: 99px; background: #c77dff; color: #1a0b33; font-size: clamp(10px, 5.8cqh, 13px); font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 2px #1d1654; }
+  .tray:active { transform: scale(.93); }
   /* the narration in the middle is also the way into the log */
   button.say { background: none; padding: 0; text-align: left; } .say .lg { display: block; font-style: normal; font-size: .72em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #ffffff8c; margin-top: .25em; }
   /* the log: a drawer that slides up over the table, so nothing needs scrolling */

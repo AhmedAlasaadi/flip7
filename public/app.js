@@ -693,13 +693,13 @@
     const top = Math.max(...g.players.map(q => q.total)), lead = top > 0 && p.total === top && g.players.filter(q => q.total === top).length === 1;
     return `<span class="chsc">${lead ? '<i class="lead">1st</i>' : ''}<b>${p.total}</b> total<em>+${p.score} this round · ${p.nums.length} card${p.nums.length === 1 ? '' : 's'}</em></span>`;
   }
-  // My Chaos cards, opened from the stack in my panel: each one with what it does and a button to play it.
+  // My Chaos cards come out of the purple card in my panel: side by side, each with what it does and a Use button.
   function handSheetHTML(g) {
     const me = g.players.find(p => p.id === S.you);
-    return `<div class="overlay top" data-act="close"><div class="modal chaosm sheet" data-stop><div class="shhead"><h2>Your Chaos cards</h2><button class="shx" data-act="close" aria-label="Close">✕</button></div>${me.hand.map(c => {
+    return `<div class="overlay hand" data-act="close"><div class="fan" data-stop>${me.hand.map((c, i) => {
       const [name, col, text] = CH[c.v], no = me.status !== 'active' ? 'You are out of this round.' : c.v === 'nope' ? 'Nothing to press. It will ask you.' : cant(g, me, c.v);
-      return `<div class="shcard">${cardHTML({ k: 'chaos', v: c.v }, '', true)}<div class="shtxt"><h3 style="color:${col}">${name}</h3><p>${text}</p>${no ? `<p class="shno">${no}</p>` : `<button class="btn primary small" data-act="ch-play" data-k="${c.v}">Play ${name}</button>`}</div></div>`;
-    }).join('')}<p class="chq">You can hold two. They last the round.</p></div></div>`;
+      return `<div class="fc" style="--i:${i};--c:${col}">${cardHTML({ k: 'chaos', v: c.v }, '', true)}<h3>${name}</h3><p>${text}</p>${no ? `<p class="fno">${no}</p>` : `<button class="btn primary" data-act="ch-play" data-k="${c.v}">Use</button>`}</div>`;
+    }).join('')}</div><button class="btn ghost fclose" data-act="close">Close</button></div>`;
   }
   function chaosHTML(g) {
     const x = S.cx, me = g.players.find(p => p.id === S.you), [name, col, text] = CH[x.k], no = me.status !== 'active' ? 'You are out of this round.' : cant(g, me, x.k);
