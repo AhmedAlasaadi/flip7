@@ -30,6 +30,8 @@ const opts = {
   stepMs: process.env.STEP_MS ? Number(process.env.STEP_MS) : undefined,
   awayMs: process.env.AWAY_MS ? Number(process.env.AWAY_MS) : undefined,
   nopeMs: process.env.NOPE_MS ? Number(process.env.NOPE_MS) : undefined,
+  idleMs: process.env.AFK_MS ? Number(process.env.AFK_MS) : undefined,
+  secMs: process.env.SEC_MS ? Number(process.env.SEC_MS) : undefined,
   leadMs: process.env.LEAD_MS ? Number(process.env.LEAD_MS) : undefined,
   awardMs: process.env.AWARD_MS ? Number(process.env.AWARD_MS) : undefined,
   onEmpty: room => rooms.delete(room.code),

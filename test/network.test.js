@@ -9,7 +9,7 @@ const WebSocket = require('ws');
 const EXT = process.env.TEST_URL;
 const PORT = 4100 + Math.floor(Math.random() * 500);
 const HOST = EXT || `127.0.0.1:${PORT}`;
-const srv = EXT ? { kill() {}, stdout: { once(_, r) { r(); } } } : spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT, STEP_MS: 3, AWAY_MS: 150, NOPE_MS: 120, LEAD_MS: 40, AWARD_MS: 250 }, stdio: ['ignore', 'pipe', 'inherit'] });
+const srv = EXT ? { kill() {}, stdout: { once(_, r) { r(); } } } : spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT, STEP_MS: 3, AWAY_MS: 150, NOPE_MS: 120, LEAD_MS: 40, AWARD_MS: 250, SEC_MS: 30, AFK_MS: 250 }, stdio: ['ignore', 'pipe', 'inherit'] });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function client(name) {
@@ -21,6 +21,7 @@ function client(name) {
       const m = JSON.parse(raw);
       if (m.t === 'joined') { c.you = m.you; c.token = m.token; c.code = m.code; }
       if (m.t === 'error') c.errors.push(m);
+      if (m.t === 'kicked') c.kicked = true;
       if (m.t === 'state') { c.state = m; if (c.bot) play(c); }
     });
   });
@@ -150,11 +151,12 @@ const until = async (fn, what, ms = 20000) => {
     const me = g.players.find(p => p.id === cl.you), others = g.players.filter(p => p.id !== cl.you && p.status === 'active');
     for (const p of g.players) if (p.id !== cl.you && p.hand !== null) seen.leaks++;
     if (g.peek) { seen.peeks++; if (g.peekBy !== cl.you) seen.leaks++; }
+    if (g.alter) { if (g.alterBy !== cl.you) seen.leaks++; else { seen.alters = (seen.alters || 0) + 1; cl.busy = null; return cl.send({ t: 'alter', order: g.alter.map((_, i) => i).reverse() }); } }
     if (g.phase === 'nope' && g.nope.pid === cl.you) { seen.nopeAsked++; if (cl !== z) cl.send({ t: 'nope', yes: Math.random() < .7 }); return; }   // Zaid never answers: the timer does
     if (g.phase === 'choose' && g.chooser.ownerId === cl.you) return cl.send({ t: 'target', pid: g.chooser.targets[Math.floor(Math.random() * g.chooser.targets.length)] });
     if (g.phase === 'roundEnd' && cl.state.room.hostId === cl.you) return cl.send({ t: 'next' });
     if (g.phase !== 'turn' || g.turnId !== cl.you) return;
-    const k = me.hand.map(h => h.v).find(v => v === 'peek' || v === 'dodge' || (v === 'force' && others.length) || (v === 'burn' && me.nums.length > 2));
+    const k = me.hand.map(h => h.v).find(v => ['peek', 'dodge', 'shuffle', 'reverse', 'bottom', 'alter'].includes(v) || (v === 'force' && others.length) || (v === 'burn' && me.nums.length > 2));
     if (k && Math.random() < .8) { seen.plays++; cl.busy = null; return cl.send({ t: 'play', k, pid: others.length ? others[0].id : null, v: me.nums.length ? me.nums[0].v : null }); }
     cl.send({ t: me.nums.length < 4 ? 'hit' : (Math.random() < 0.5 ? 'hit' : 'stay') });
   };
@@ -173,6 +175,57 @@ const until = async (fn, what, ms = 20000) => {
   assert.strictEqual(x.state.game.chaos, true); assert.strictEqual(seen.leaks, 0, 'no client was ever shown another hand or peek');
   assert(seen.plays > 0, 'Chaos cards were played');
   console.log(`  ok Chaos game over the network (${x.state.game.round} rounds, ${seen.plays} Chaos cards played, ${seen.nopeAsked} Nope prompts, ${seen.peeks} peeks seen by their owner)`);
+  if (!EXT) {
+    // ----- The turn timer, players who are away, and the host removing them (a "second" of the timer is 30 ms here) -----
+    const KC = pick(), [h, p1, p2, p3] = ['Host', 'Idle', 'Busy', 'Extra'].map(client), who = (cl, of = h) => of.state.room.players.find(p => p.id === cl.you);
+    for (const cl of [h, p1, p2, p3]) { cl.bot = false; await cl.connect(KC); }
+    h.send({ t: 'create', name: 'Host' }); await until(() => h.state && h.state.room, 'kick room created');
+    for (const cl of [p1, p2, p3]) cl.send({ t: 'join', name: cl.name });
+    await until(() => h.state.room.players.length === 4, 'kick room filled');
+    assert.strictEqual(h.state.room.timer, 0, 'no turn timer unless the host sets one');
+    p1.send({ t: 'config', timer: 10 }); p1.send({ t: 'kick', pid: p3.you }); await sleep(60);
+    assert.strictEqual(h.state.room.timer, 0); assert.strictEqual(h.state.room.players.length, 4, 'only the host sets the timer or removes a player');
+    h.send({ t: 'config', timer: 7 }); await sleep(40); assert.strictEqual(h.state.room.timer, 0, 'only 10 seconds, 15 seconds or no timer');
+    h.send({ t: 'config', timer: 15 }); await until(() => p2.state.room.timer === 15, 'timer reaches everyone');
+    h.send({ t: 'config', timer: 0 }); await until(() => p2.state.room.timer === 0, 'timer off again');
+    h.send({ t: 'config', timer: 10 }); await until(() => p2.state.room.timer === 10 && p2.state.room.target === 200, 'ten seconds, and the other settings are untouched');
+    h.send({ t: 'kick', pid: p3.you }); await until(() => p3.kicked && h.state.room.players.length === 3, 'the host removes a player in the lobby');
+    for (const cl of [p1, p2]) cl.send({ t: 'ready', ready: true });
+    await until(() => h.state.room.players.every(p => p.id === h.you || p.ready), 'kick room ready');
+    let sawWait = null; h.ws.on('message', () => { const w = h.state.room.wait; if (w && !sawWait) sawWait = { ...w }; });
+    h.send({ t: 'start' }); await until(() => h.state.game, 'timer game started');
+    h.send({ t: 'kick', pid: p1.you }); await sleep(40);
+    assert(!who(p1).left && who(p1).connected, 'a player who is not away cannot be removed from a game');
+    // nobody plays: the turn runs out, the player banks what they have and is marked as away
+    await until(() => who(p1).afk, 'the timer plays for a player who lets it run out and marks them as away');
+    assert.strictEqual(h.state.game.players.find(p => p.id === p1.you).status, 'stayed');
+    assert(sawWait && sawWait.pid === p1.you && sawWait.ms === 300 && sawWait.left > 0 && sawWait.left <= 300, 'everyone is told whose timer runs and how much of it is left');
+    h.send({ t: 'kick', pid: p1.you }); await until(() => p1.kicked, 'the host removes the away player');
+    await until(() => who(p1).left && !who(p1).connected, 'the others see them gone');
+    const back = client('Idle'); back.bot = false; await back.connect(KC); back.send({ t: 'join', name: 'Idle', token: p1.token });
+    await until(() => back.errors.some(e => e.code === 'kicked'), 'a removed player cannot come back into that game');
+    await until(() => who(p2).afk, 'the next player runs out of time too');
+    p2.send({ t: 'ready', ready: true }); await until(() => !who(p2).afk, 'a tap from them clears the away mark');
+    // from here the two who are left play, and the removed player is played for at once every round
+    for (const cl of [h, p2]) { cl.bot = true; play(cl); cl.ws.on('message', () => {}); }
+    await until(() => h.state.game.round >= 3 || h.state.game.phase === 'gameOver', 'the game goes on without the removed player', 30000);
+    assert(who(p1).left, 'still out');
+    console.log('  ok turn timer (10, 15 or none), away marks, the host removes a player in the lobby and in a game');
+
+    // without a timer nobody is played for, but a player who sits on their move is marked as away and can be removed
+    const NC = pick(), [h2, q1] = ['Host2', 'Sleepy'].map(client);
+    for (const cl of [h2, q1]) { cl.bot = false; await cl.connect(NC); }
+    h2.send({ t: 'create', name: 'Host2' }); await until(() => h2.state && h2.state.room, 'second kick room');
+    q1.send({ t: 'join', name: 'Sleepy' }); await until(() => h2.state.room.players.length === 2, 'second kick room filled');
+    q1.send({ t: 'ready', ready: true }); await until(() => h2.state.room.players[1].ready, 'sleepy ready');
+    h2.send({ t: 'start' }); await until(() => h2.state.game && h2.state.game.phase === 'turn', 'no-timer game started');
+    assert.strictEqual(h2.state.game.turnId, q1.you); assert.strictEqual(h2.state.room.wait, null, 'no timer is running');
+    await until(() => who(q1, h2).afk, 'marked as away after sitting on the move');
+    assert.strictEqual(h2.state.game.turnId, q1.you, 'but nothing was played for them');
+    h2.send({ t: 'kick', pid: q1.you }); await until(() => q1.kicked, 'removed');
+    await until(() => h2.state.game.players.find(p => p.id === q1.you).status === 'stayed', 'and their move is made for them', 5000);
+    console.log('  ok no timer: an idle player is marked as away and the host can remove them');
+  }
   console.log('network: all passed');
   srv.kill(); process.exit(0);
 })().catch(e => { console.error(e); srv.kill(); process.exit(1); });

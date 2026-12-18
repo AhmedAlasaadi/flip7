@@ -9,7 +9,7 @@
     del(k) { try { localStorage.removeItem('flip7.' + k); } catch (e) {} },
   };
   const HUES = [200, 30, 95, 330, 175, 265, 12, 215, 140, 290, 50, 350, 235];
-  // Chaos mode: the seven cards, their colours and what they do (the same words as the tutorial).
+  // Chaos mode: the cards, their colours and what they do (the first seven in the same words as the tutorial).
   const CH = {
     peek: ['Peek', '#22e0ff', 'Look at the top card of the deck before you decide. Only you see it. Does not use your turn.'],
     dodge: ['Dodge', '#2ee6c5', 'Skip this turn without staying. You are still in the round.'],
@@ -17,8 +17,16 @@
     burn: ['Burn', '#ff6a3d', 'Destroy one of your own number cards. Less risk, fewer points. Does not use your turn.'],
     steal: ['Steal', '#c77dff', "Take another player's Second Chance or bonus card."],
     force: ['Force', '#ff5d8f', 'Make another player hit right now.'],
+    shuffle: ['Shuffle', '#4f8cff', 'Shuffle the deck, so nobody knows what comes next. Does not use your turn.'],
+    reverse: ['Reverse', '#43c463', 'The turn goes the other way for the rest of the round. You skip this turn.'],
+    bottom: ['Bottom', '#e0aa1e', 'Hit, but take the bottom card of the deck instead of the top one.'],
+    alter: ['Alter', '#df58d6', 'Look at the top three cards and put them back in any order. Only you see them. Does not use your turn.'],
     nope: ['Nope', '#ff4d5e', 'Cancels a Freeze, Flip Three, Swap, Steal or Force aimed at you. It offers itself when you need it.'],
   };
+  // How many of each are in the deck (the server's deck is built from the same numbers; a test keeps the two lists equal).
+  const CH_N = { peek: 3, dodge: 3, swap: 3, burn: 2, steal: 3, force: 3, nope: 3, shuffle: 2, reverse: 2, bottom: 2, alter: 2 };
+  const CH_TOTAL = Object.values(CH_N).reduce((a, b) => a + b, 0);
+  const NOARG = new Set(['peek', 'dodge', 'shuffle', 'reverse', 'bottom', 'alter']);   // played as they are: nothing to pick first
   const CH_ICON = {
     peek: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/>',
     dodge: '<path d="M3 18c5 0 4-11 10-11h7"/><path d="M16 3l4 4-4 4"/><path d="M3 7h4M3 12h3" opacity=".6"/>',
@@ -27,6 +35,10 @@
     steal: '<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11m0-6a1.5 1.5 0 0 1 3 0V11m0-4.5a1.5 1.5 0 0 1 3 0V14c0 4-2 7.5-6 7.5S6 19 4.5 16L3 13a1.5 1.5 0 0 1 2.6-1.5L8 14.5"/>',
     force: '<path d="M12 2v13M6 9l6 6 6-6"/><path d="M4 21h16" stroke-width="3"/>',
     nope: '<circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6" stroke-width="2.8"/>',
+    shuffle: '<path d="M3 7h3c5 0 7 10 12 10h3M3 17h3c1.8 0 3.2-1.3 4.4-3M13.6 10c1.2-1.7 2.6-3 4.4-3h3"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3"/>',
+    reverse: '<path d="M4 9h11a5 5 0 0 1 0 10H9"/><path d="M8 5 4 9l4 4"/>',
+    bottom: '<rect x="5" y="3.5" width="14" height="3.6" rx="1.2" opacity=".55"/><rect x="5" y="9.3" width="14" height="3.6" rx="1.2" opacity=".55"/><rect x="4" y="15.1" width="16" height="5.4" rx="1.4" fill="currentColor"/>',
+    alter: '<rect x="2.5" y="9" width="5" height="10" rx="1.2"/><rect x="9.5" y="9" width="5" height="10" rx="1.2"/><rect x="16.5" y="9" width="5" height="10" rx="1.2"/><path d="M6 5.5c3.5-2.5 8.5-2.5 12 0M15.2 3.2l2.800 2.3-3.4 1.2"/>',
   };
   const chIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CH_ICON[k]}</svg>`;
   const EFFECT = { freeze: 'Freeze', flip3: 'Flip Three', swap: 'Swap', steal: 'Steal', force: 'Force' };
@@ -122,6 +134,8 @@
     } else if (m.t === 'state') {
       const prev = S.game;
       S.room = m.room; S.game = m.game; S.you = m.you; S.sent = false;
+      // the turn timer: the server says how much is left; from here on our own clock counts it down
+      S.wait = m.room.wait ? { pid: m.room.wait.pid, ms: m.room.wait.ms, end: performance.now() + m.room.wait.left } : null;
       if (m.room.ceremony) S.cerT0 = performance.now() - m.room.ceremony.elapsed;
       if (S.game) onGame(prev, S.game); else { S.renderAt = 0; S.pendingLog = []; }
       S.fresh = false;
@@ -129,19 +143,21 @@
     } else if (m.t === 'error') {
       if (m.code === 'taken' && S.creating) { openRoom(randomCode(), { t: 'create', name: S.creating, avatar: S.avatar }); return; }
       if (!S.room) {
-        if (m.code === 'noroom' || m.code === 'started') store.del('session');
+        if (m.code === 'noroom' || m.code === 'started' || m.code === 'kicked') store.del('session');
         hangUp();
         S.err = m.msg; S.screen = ''; render();
       } else callout(m.msg, 'info');
     } else if (m.t === 'left') {
       goHome();
+    } else if (m.t === 'kicked') {
+      goHome(); S.err = 'The host removed you from the room.'; render();
     }
   }
 
   function goHome() {
     hangUp();
     store.del('session');
-    S.room = null; S.game = null; S.invite = ''; S.modal = null; S.screen = '';
+    S.room = null; S.game = null; S.invite = ''; S.modal = null; S.screen = ''; S.wait = null;
     cerHide(); credClose();
     document.body.classList.remove('my-turn');
     try { history.replaceState(null, '', location.pathname); } catch (e) {}
@@ -707,13 +723,29 @@
     const pickC = (c, attrs) => `<button class="chpick" ${attrs}>${cardHTML(c, '', true)}</button>`;
     let body;
     if (no) body = `<p class="chq">${no}</p>`;
-    else if (x.k === 'peek' || x.k === 'dodge') body = `<button class="btn primary" style="width:100%" data-act="ch-go">Play ${name}</button>`;
+    else if (NOARG.has(x.k)) body = `<button class="btn primary" style="width:100%" data-act="ch-go">Play ${name}</button>`;
     else if (x.k === 'burn') body = `<p class="chq">Pick the card to destroy</p><div class="chrow">${me.nums.map(c => pickC(c, `data-act="ch-go" data-v="${c.v}"`)).join('')}</div>`;
     else if (x.k === 'force') body = `<p class="chq">Who has to hit?</p><div class="chlist">${rivals(g).map(q => `<button class="btn ghost" data-act="ch-go" data-pid="${q.id}">${who(q)}</button>`).join('')}</div>`;
     else if (x.k === 'steal') body = `<p class="chq">Pick what you take</p>${stealOpts(g, me).map(o => `<div class="chgrp">${grp(o.q)}<div class="chrow">${o.items.map(c => pickC(c, `data-act="ch-go" data-pid="${o.q.id}" data-item="${c.k === 'second' ? 'second' : c.uid}"`)).join('')}</div></div>`).join('')}`;
     else if (x.take == null) body = `<p class="chq">Pick the card you want</p>${swapOpts(g, me).map(o => `<div class="chgrp">${grp(o.q)}<div class="chrow">${o.take.map(c => pickC(c, `data-act="ch-take" data-pid="${o.q.id}" data-v="${c.v}"`)).join('')}</div></div>`).join('')}`;
     else { const t = g.players.find(p => p.id === x.pid); body = `<p class="chq">Pick the card you give ${esc(pInfo(t.id).name)} for their ${x.take}</p><div class="chrow">${me.nums.filter(c => c.v !== x.take && !hasV(t, c.v)).map(c => pickC(c, `data-act="ch-go" data-v="${c.v}"`)).join('')}</div>`; }
     return `<div class="overlay" data-act="close"><div class="modal chaosm" data-stop><div class="chhead">${cardHTML({ k: 'chaos', v: x.k }, '', true)}<div><h2 style="color:${col}">${name}</h2><p class="sub">${text}</p></div></div>${body}<button class="btn ghost" style="width:100%;margin-top:14px" data-act="close">${no ? 'Close' : 'Cancel'}</button></div></div>`;
+  }
+  // Alter: the next cards of the deck, mine to put in order. Under them, what everyone holds, in the order they play, since the table is covered.
+  function alterHTML(g) {
+    if (!S.alt || S.alt.order.length !== g.alter.length) S.alt = { order: g.alter.map((_, i) => i), sel: null };
+    const a = S.alt, [name, col] = CH.alter, lab = ['Next', '2nd', '3rd'], n = g.alter.length, N = g.players.length, mi = g.players.findIndex(p => p.id === S.you), dir = g.dir === -1 ? -1 : 1;
+    const seats = [g.players[mi], ...g.players.map((_, i) => g.players[((mi + (i + 1) * dir) % N + N) % N]).slice(0, N - 1).filter(p => p.status === 'active')];
+    const chip = c => c.k === 'num' ? `<b class="n" style="--h:${HUES[c.v]}">${c.v}</b>` : c.k === 'second' ? '<b class="s">♥</b>' : `<b class="m">${c.k === 'x2' ? '×2' : '+' + c.v}</b>`;
+    const row = (p, i) => `<li class="${i ? '' : 'me'}"><span class="altn">${i ? nameHTML(pInfo(p.id).name) : 'You'}<small>${i === 1 ? 'plays after you · ' : ''}${p.total} total</small></span><span class="altc">${[...p.nums].sort((x, y) => x.v - y.v).concat(p.mods, p.acts.filter(c => c.k === 'second')).map(chip).join('') || '<i>no cards</i>'}</span></li>`;
+    return `<div class="overlay"><div class="modal chaosm alterm"><div class="chhead">${cardHTML({ k: 'chaos', v: 'alter' }, '', true)}<div><h2 style="color:${col}">${name}</h2><p class="sub">${n > 1 ? 'These come off the deck next. Tap two cards to swap them.' : 'This is the only card left in the deck.'}</p></div></div>
+      <div class="altbody"><div><div class="chrow altrow">${a.order.map((ci, j) => `<button class="chpick${a.sel === j ? ' sel' : ''}" data-act="alt-pick" data-i="${j}" aria-pressed="${a.sel === j}" ${n > 1 ? '' : 'disabled'}>${cardHTML(g.alter[ci], '', true)}<small>${lab[j]}</small></button>`).join('')}</div>
+      <button class="btn primary altgo" data-act="alt-go">Done</button></div>
+      <div class="altwho"><h3>What everyone holds</h3><ul>${seats.map(row).join('')}</ul></div></div></div></div>`;
+  }
+  function kickHTML() {
+    const p = pInfo(S.kickPid);
+    return `<div class="overlay" data-act="close"><div class="modal" data-stop><h2>Remove ${esc(p.name)}?</h2><p class="sub">${S.game ? 'Their turns are skipped for the rest of this game, and they cannot come back into it.' : 'They leave the room. They can join again with the code.'}</p><div class="row"><button class="btn ghost" data-act="close">Keep</button><button class="btn pink" data-act="kick-yes">Remove</button></div></div></div>`;
   }
   function nopeHTML(g) {
     const gone = Math.max(0, performance.now() - (S.nopeAt || performance.now()));
@@ -730,8 +762,11 @@
   function overlayHTML(g) {
     if (S.modal === 'note') return noteHTML();
     if (S.modal === 'rules') return rulesHTML();
+    if (S.modal === 'kick' && S.room.players.some(p => p.id === S.kickPid && !p.left)) return kickHTML();
     if (S.modal === 'leave') return `<div class="overlay"><div class="modal"><h2>Leave the game?</h2><p class="sub">Your turns will be skipped for the rest of the game.</p><div class="row"><button class="btn ghost" data-act="close">Keep playing</button><button class="btn pink" data-act="leave-yes">Leave</button></div></div></div>`;
     if (g && g.phase === 'nope' && g.nope.pid === S.you && !S.nopeSent) return nopeHTML(g);
+    if (!g || !g.alter) { S.alt = null; S.altSent = false; }
+    else if (g.phase === 'turn' && g.turnId === S.you && !S.altSent) return alterHTML(g);
     if (g && g.phase === 'choose' && g.chooser.ownerId === S.you && !S.sent && window.Table && $('#tablehost')) return chooseHTML(g);
     if (S.modal === 'hand' && g && g.players.some(p => p.id === S.you && p.hand && p.hand.length)) return handSheetHTML(g);
     if (S.modal === 'chaos' && g && S.cx && g.players.some(p => p.id === S.you && p.hand && p.hand.some(c => c.v === S.cx.k))) return chaosHTML(g);
@@ -772,8 +807,8 @@
       <li><b>+2 … +10</b> add to your score. <b>×2</b> doubles your number cards. Neither can bust you.</li></ul>
       <h3>Scoring</h3><p>Add your numbers, double them if you hold ×2, add the + cards, then +15 for a Flip 7.</p>
       <h3>Winning</h3><p>When someone reaches the target (200 by default) at the end of a round, the highest total wins.</p>
-      <h3>Chaos mode</h3><p>The host can switch it on in the lobby. Twenty Chaos cards join the deck. Flip one and it goes to your hand, not your score: you can hold two, and they last the round. Tap a card on your turn to play it.</p><ul>
-      ${Object.keys(CH).map(k => `<li><b style="color:${CH[k][1]}">${CH[k][0]}</b> — ${CH[k][2]}</li>`).join('')}</ul>
+      <h3>Chaos mode</h3><p>The host can switch it on in the lobby. ${CH_TOTAL} Chaos cards join the deck, a set number of each. Flip one and it goes to your hand, not your score: you can hold two, and they last the round. Tap a card on your turn to play it.</p><ul>
+      ${Object.keys(CH).map(k => `<li><b style="color:${CH[k][1]}">${CH[k][0]}</b> <small class="chn">×${CH_N[k]}</small> — ${CH[k][2]}</li>`).join('')}</ul>
       <button class="btn primary" style="width:100%;margin-top:16px" data-act="close">Got it</button></div></div>`;
   }
 
@@ -808,24 +843,26 @@
       <p class="tag" style="margin-bottom:14px">Invite your friends, then start when everyone is ready</p>
       <div class="codebox"><small>Room code</small><b>${esc(r.code)}</b></div>
       <div class="row"><button class="btn teal" data-act="copy">Copy invite link</button>${navigator.share ? '<button class="btn ghost" data-act="share">Share…</button>' : ''}</div>
-      <ul class="plist">${r.players.map(p => `<li class="${boxCls(p.name).trim()}">${avatarHTML(p.name, p.avatar)}${nameHTML(p.name, p.id === S.you ? ' (you)' : '')}${!p.connected ? '<span class="pill off">Away</span>' : ''}${p.id === r.hostId ? '<span class="pill host">Host</span>' : `<span class="pill ${p.ready ? 'ok' : ''}">${p.ready ? 'Ready' : 'Not ready'}</span>`}</li>`).join('')}</ul>
+      <ul class="plist">${r.players.map(p => `<li class="${boxCls(p.name).trim()}">${avatarHTML(p.name, p.avatar)}${nameHTML(p.name, p.id === S.you ? ' (you)' : '')}${!p.connected ? '<span class="pill off">Away</span>' : ''}${p.id === r.hostId ? '<span class="pill host">Host</span>' : `<span class="pill ${p.ready ? 'ok' : ''}">${p.ready ? 'Ready' : 'Not ready'}</span>`}${host && p.id !== S.you ? `<button class="kickx" data-act="kick" data-pid="${p.id}" aria-label="Remove ${esc(p.name)} from the room">✕</button>` : ''}</li>`).join('')}</ul>
       <div class="field"><span>Your picture</span>${pickerHTML()}</div>
       <div class="opts"><span>Mode</span><span class="seg">${[['classic', 'Classic'], ['chaos', 'Chaos']].map(([v, l]) => `<button class="${(r.chaos ? 'chaos' : 'classic') === v ? 'on' : ''}" ${host ? `data-act="mode" data-v="${v}"` : 'disabled'}>${l}</button>`).join('')}</span></div>
-      ${r.chaos ? `<p class="chnote">Chaos adds 20 Chaos cards to the deck: Peek, Dodge, Swap, Burn, Steal, Force and Nope. <button class="linkish" data-act="rules">What they do</button></p>` : ''}
+      ${r.chaos ? `<p class="chnote">Chaos adds ${CH_TOTAL} Chaos cards to the deck, ${Object.keys(CH).length} kinds. <button class="linkish" data-act="rules">What they do</button></p>` : ''}
       <div class="opts"><span>Play to</span><span class="seg">${[100, 150, 200, 300].map(t => `<button class="${r.target === t ? 'on' : ''}" ${host ? `data-act="target-score" data-v="${t}"` : 'disabled'}>${t}</button>`).join('')}</span></div>
+      <div class="opts"><span>Turn timer</span><span class="seg">${[[0, 'Off'], [10, '10s'], [15, '15s']].map(([v, l]) => `<button class="${(r.timer || 0) === v ? 'on' : ''}" ${host ? `data-act="timer" data-v="${v}"` : 'disabled'}>${l}</button>`).join('')}</span></div>
+      ${r.timer ? `<p class="chnote">Everyone gets ${r.timer} seconds for a move. Run out and you stay with what you have.</p>` : ''}
       ${host ? `<button class="btn primary" style="width:100%" data-act="start" ${allReady ? '' : 'disabled'}>Start game</button>
         <p class="hint">${r.players.length < 2 ? 'Waiting for at least one more player…' : allReady ? 'Everyone is ready!' : 'Waiting for everyone to be ready…'}</p>`
       : `<button class="btn ${me.ready ? 'ghost' : 'primary'}" style="width:100%" data-act="ready">${me.ready ? 'Not ready after all' : "I'm ready"}</button>
         <p class="hint">${me.ready ? 'Waiting for the host to start…' : 'Tap when you are ready to play'}</p>`}
       <div class="foot"><button class="linkish" data-act="rules">How to play</button> · <button class="linkish" data-act="leave-yes">Leave room</button></div>
-    </div></div>${S.modal === 'note' ? noteHTML() : S.modal === 'rules' ? rulesHTML() : ''}`;
+    </div></div>${S.modal === 'note' ? noteHTML() : S.modal === 'rules' ? rulesHTML() : S.modal === 'kick' && r.players.some(p => p.id === S.kickPid) ? kickHTML() : ''}`;
   }
 
   // ---------- the table: the no-scroll phone layout, drawn by table.js from this model ----------
   const ptCard = c => c.k === 'num' ? { k: 'n', v: c.v } : c.k === 'mod' ? { k: 'm', v: '+' + c.v } : c.k === 'x2' ? { k: 'm', v: 'x2' } : c.k === 'chaos' ? { k: 'c', v: c.v || '?' } : { k: 'a', v: c.k };
   function tableModel(g) {
     const myIdx = Math.max(0, g.players.findIndex(p => p.id === S.you)), order = g.players.map((_, i) => g.players[(myIdx + i) % g.players.length]);
-    const focus = focusPid(g), myTurn = g.phase === 'turn' && g.turnId === S.you, over = g.phase === 'roundEnd' || g.phase === 'gameOver';
+    const focus = focusPid(g), myTurn = g.phase === 'turn' && g.turnId === S.you, over = g.phase === 'roundEnd' || g.phase === 'gameOver', host = S.room.hostId === S.you;
     const nm = id => pInfo(id).name, lastLog = g.log.length ? g.log[g.log.length - 1].text : '', kind = { freeze: 'Freeze', flip3: 'Flip Three', second: 'Second Chance' };
     // what just happened, for the table's animations and sounds: the card pulled, the Chaos card played, and what flush() read from the log
     const draw = g.lastDraw, evs = S.tableEvs ? S.tableEvs.splice(0) : [], pix = id => order.findIndex(p => p.id === id);
@@ -843,10 +880,11 @@
       const info = pInfo(p.id), nums = p.nums.map(c => c.v); if (p.bustCard) nums.push(p.bustCard.v);
       return { id: p.id, name: info.name, av: avatarHTML(info.name, info.avatar), nm: nameHTML(info.name, i === 0 ? ' (you)' : ''), box: boxCls(info.name), total: p.total, nums, fresh: p.nums.findIndex(c => c.uid === freshUid),
         mods: p.mods.map(c => c.k === 'x2' ? 'x2' : '+' + c.v), sc: p.acts.some(c => c.k === 'second'), status: p.status === 'stayed' ? 'banked' : p.status, raw: p.status, banked: p.score, score: p.score, flip7: p.flip7,
-        dealer: g.dealerId === p.id, turn: !over && focus === p.id, pick: g.phase === 'choose' && g.chooser.ownerId === S.you && !S.sent && g.chooser.targets.includes(p.id) && p.id !== S.you, handN: p.handN || 0, off: !info.connected };
+        dealer: g.dealerId === p.id, turn: !over && focus === p.id, pick: g.phase === 'choose' && g.chooser.ownerId === S.you && !S.sent && g.chooser.targets.includes(p.id) && p.id !== S.you, handN: p.handN || 0, off: !info.connected,
+        tag: over ? '' : info.left ? 'OUT' : info.afk || !info.connected ? 'AFK' : '', kick: !over && host && i > 0 && !info.left && (info.afk || !info.connected) };
     });
     let say;
-    if (g.phase === 'turn') say = myTurn ? ['Your turn', g.peek ? 'You peeked. Hit or stay?' : 'Hit or stay?'] : [nm(g.turnId), g.peekBy === g.turnId ? 'peeked at the top card…' : 'is playing…'];
+    if (g.phase === 'turn') say = myTurn ? ['Your turn', g.alter ? 'Put the top cards in order' : g.peek ? 'You know the next card. Hit or stay?' : 'Hit or stay?'] : [nm(g.turnId), g.alterBy === g.turnId ? 'is rearranging the top cards…' : g.peekBy === g.turnId ? 'knows the next card…' : 'is playing…'];
     else if (g.phase === 'choose') say = g.chooser.ownerId === S.you ? ['You drew ' + kind[g.chooser.card.k], 'Pick who gets it'] : [nm(g.chooser.ownerId), `drew ${kind[g.chooser.card.k]} and is choosing…`];
     else if (g.phase === 'nope') say = [g.nope.byId === S.you ? 'You' : nm(g.nope.byId), `${g.nope.byId === S.you ? 'play' : 'plays'} ${EFFECT[g.nope.kind]} on ${g.nope.pid === S.you ? 'you' : nm(g.nope.pid)}`];
     else if (over) say = g.phase === 'gameOver' ? [nm(g.winnerId) + ' wins!', ''] : ['Round over', 'Scores are banked'];
@@ -854,7 +892,10 @@
     else say = ['Round ' + g.round, lastLog];
     const me = order[0], hand = g.chaos && me.hand && me.status === 'active' ? me.hand.map(c => c.v) : [];
     const wait = over ? '' : me.status !== 'active' ? 'You are out this round. Watching…' : myTurn ? '…' : g.phase === 'turn' ? nm(g.turnId) + ' is playing…' : g.phase === 'choose' || g.phase === 'nope' ? say[0] + ' ' + say[1] : 'Dealing…';
-    return { chaos: !!g.chaos, round: g.round, goal: g.target, mine: isMine(g), over, deck: g.deck, players, hand, say, wait, canAct: myTurn && !S.sent && me.status === 'active', sound: S.sound,
+    return { chaos: !!g.chaos, round: g.round, goal: g.target, mine: isMine(g), over, deck: g.deck, players, hand, say, wait, canAct: myTurn && !S.sent && me.status === 'active', sound: S.sound, rev: g.dir === -1,
+      // the turn timer that is running, and for the host the away player the game is waiting on
+      timer: S.wait && !over ? { left: Math.max(0, S.wait.end - performance.now()), mine: S.wait.pid === S.you } : null,
+      kick: (() => { const id = g.phase === 'turn' ? g.turnId : g.phase === 'choose' ? g.chooser.ownerId : null, p = players.find(q => q.id === id && q.kick); return p ? { pid: p.id, name: p.name } : null; })(),
       evs, peek: g.peekBy && !over ? { mine: g.peekBy === S.you, c: g.peek ? ptCard(g.peek) : null } : null, log: g.log };
   }
   // the new table needs container-query units and a shadow root; a phone without them gets the earlier table
@@ -869,6 +910,7 @@
     else if (l.type === 'reshuffle') E.push({ t: 'shuffle' });
     else if (l.type === 'second' && / gives a Second Chance to /.test(l.text)) E.push({ t: 'give', a: pix(l.pid), b: by(), item: 'second' });
     else if (l.type !== 'chaos') return;
+    else if (/ plays Shuffle and the deck is shuffled$/.test(l.text)) E.push({ t: 'shuffle' });
     else if (/picked up a Chaos card$/.test(l.text)) E.push({ t: 'chaosget', pi: pix(l.pid) });
     else if ((m = /swaps their (\d+) for .*'s (\d+)$/.exec(l.text))) E.push({ t: 'swap', a: by(), b: pix(l.pid), va: +m[2], vb: +m[1] });
     else if ((m = /steals (a Second Chance|\+\d+|x2) from /.exec(l.text))) E.push({ t: 'steal', a: by(), b: pix(l.pid), item: m[1] === 'a Second Chance' ? 'second' : m[1] });
@@ -876,6 +918,7 @@
     else if ((m = /destroys their (\d+)$/.exec(l.text))) E.push({ t: 'burn', pi: pix(l.pid), v: +m[1] });
   }
   const tableHooks = {
+    kick(pid) { acts.kick({ dataset: { pid } }); },
     hit() { acts.hit(); render(); }, stay() { acts.stay(); render(); }, card(k) { acts.chaos({ dataset: { k } }); }, tray() { S.modal = 'hand'; render(); },
     rules() { acts.rules(); }, snd() { acts.sound(); }, leave() { acts.leave(); }, target(pid) { acts.target({ dataset: { pid } }); render(); },
   };
@@ -933,8 +976,21 @@
     requestAnimationFrame(() => aimDeck(S.game));
   }
 
+  // The turn timer: a bar along the top edge that runs out, above the table and any dialog. It is restarted from where the clock stands
+  // each time, so redrawing never makes it jump.
+  function timerBar(on) {
+    let el = $('#tbar');
+    const g = S.game, w = on && g && S.wait && g.phase !== 'roundEnd' && g.phase !== 'gameOver' ? S.wait : null;
+    if (!w) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'tbar'; el.innerHTML = '<i></i>'; document.body.appendChild(el); }
+    el.classList.toggle('mine', w.pid === S.you);
+    const bar = el.firstChild, gone = Math.max(0, Math.min(w.ms, w.ms - (w.end - performance.now())));
+    bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = `tbar ${w.ms}ms linear -${Math.round(gone)}ms forwards`;
+  }
+
   function render() {
     const screen = !S.room ? 'home' : !S.game ? 'lobby' : 'game';
+    timerBar(screen === 'game');
     document.body.classList.toggle('chaos', !!(S.room && (S.game ? S.game.chaos : S.room.chaos)));
     if (screen !== 'game') document.body.classList.remove('my-turn');
     if (screen === 'home') {
@@ -980,10 +1036,14 @@
     start() { send({ t: 'start' }); },
     'target-score'(el) { send({ t: 'config', target: Number(el.dataset.v) }); },
     mode(el) { send({ t: 'config', mode: el.dataset.v }); },
+    timer(el) { send({ t: 'config', timer: Number(el.dataset.v) }); },
+    // the host removes a player: anyone in the lobby, someone who is away in a game
+    kick(el) { S.kickPid = el.dataset.pid; S.modal = 'kick'; render(); },
+    'kick-yes'() { send({ t: 'kick', pid: S.kickPid }); S.modal = null; render(); },
     // Chaos cards: tap one in your hand, answer what it needs, and it is played
     chaos(el) { S.cx = { k: el.dataset.k }; S.modal = 'chaos'; render(); },
-    // from the opened hand: Peek and Dodge need nothing more, the others go on to ask what they need
-    'ch-play'(el) { const k = el.dataset.k; S.cx = { k }; if (k === 'peek' || k === 'dodge') return acts['ch-go'](el); S.modal = 'chaos'; render(); },
+    // from the opened hand: some cards need nothing more, the others go on to ask what they need
+    'ch-play'(el) { const k = el.dataset.k; S.cx = { k }; if (NOARG.has(k)) return acts['ch-go'](el); S.modal = 'chaos'; render(); },
     'ch-take'(el) { S.cx.pid = el.dataset.pid; S.cx.take = Number(el.dataset.v); render(); },
     'ch-go'(el) {
       const x = S.cx, d = el.dataset, m = { t: 'play', k: x.k };
@@ -993,6 +1053,9 @@
       else if (x.k === 'swap') { m.pid = x.pid; m.take = x.take; m.give = Number(d.v); }
       S.modal = null; S.cx = null; send(m); lockActions(); render();
     },
+    // Alter: tap two of the cards and they change places; Done sends the order
+    'alt-pick'(el) { const a = S.alt, i = Number(el.dataset.i); if (!a) return; if (a.sel == null) a.sel = i; else { if (a.sel !== i) [a.order[a.sel], a.order[i]] = [a.order[i], a.order[a.sel]]; a.sel = null; } render(); },
+    'alt-go'() { if (!S.alt) return; S.altSent = true; send({ t: 'alter', order: S.alt.order }); render(); },
     'nope-yes'() { S.nopeSent = true; send({ t: 'nope', yes: true }); render(); },
     'nope-no'() { S.nopeSent = true; send({ t: 'nope', yes: false }); render(); },
     async copy(el) {

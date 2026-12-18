@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('assert');
-const { Game, buildDeck, shuffle } = require('../engine');
+const { Game, buildDeck, shuffle, CHAOS } = require('../engine');
 
 // Build a deck whose first draws are `order` (e.g. ['5','F','+4','x2','3x','SC']).
 function stacked(order) {
@@ -242,18 +242,38 @@ function stackedC(order) {
 }
 // Three players, dealer P0: the opening deal goes P1, P2, P0 and P1 plays first.
 const mkC = (order, n = 3) => { const g = new Game(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i })), { deck: stackedC(order), chaos: true }); g.startRound(); return g; };
-const runC = g => { let r; do { r = g.step(); assert.strictEqual(g.countCards(), 114); } while (r === 'more'); return r; };
+const runC = g => { let r; do { r = g.step(); assert.strictEqual(g.countCards(), 122); } while (r === 'more'); return r; };
 // Move a card from the deck straight into a player's hand, numbers or bonus cards (keeps the card count honest).
 const hold = (g, pi, v) => { const i = g.deck.findIndex(c => c.k === 'chaos' && c.v === v), c = g.deck.splice(i, 1)[0]; c.uid = ++g.uid; g.players[pi].hand.push(c); return c; };
 const lay = (g, pi, s) => { const i = g.deck.findIndex(c => s === 'SC' ? c.k === 'second' : s[0] === '+' ? c.k === 'mod' && c.v === +s.slice(1) : c.k === 'num' && c.v === +s), c = g.deck.splice(i, 1)[0]; c.uid = ++g.uid;
   (s === 'SC' ? g.players[pi].acts : s[0] === '+' ? g.players[pi].mods : g.players[pi].nums).push(c); return c; };
 const vals = p => p.nums.map(c => c.v);
 
-t('chaos deck is 114 cards: the classic 94 plus 20 Chaos cards', () => {
+t('chaos deck is 122 cards: the classic 94 plus 28 Chaos cards, a set number of each', () => {
   const d = buildDeck(true), cnt = v => d.filter(c => c.k === 'chaos' && c.v === v).length;
-  assert.strictEqual(d.length, 114);
-  assert.deepStrictEqual(['peek', 'dodge', 'swap', 'burn', 'steal', 'force', 'nope'].map(cnt), [3, 3, 3, 2, 3, 3, 3]);
+  assert.strictEqual(d.length, 122);
+  assert.deepStrictEqual(['peek', 'dodge', 'swap', 'burn', 'steal', 'force', 'nope', 'shuffle', 'reverse', 'bottom', 'alter'].map(cnt), [3, 3, 3, 2, 3, 3, 3, 2, 2, 2, 2]);
+  assert.strictEqual(d.filter(c => c.k === 'chaos').length, 28);
   assert.strictEqual(buildDeck().length, 94);
+  for (let i = 0; i < 20; i++) assert.deepStrictEqual(buildDeck(true).map(c => c.k + (c.v == null ? '' : c.v)).sort(), d.map(c => c.k + (c.v == null ? '' : c.v)).sort(), 'every deck holds exactly the same cards');
+});
+
+t('the game page lists the same number of each Chaos card as the deck holds', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../public/app.js'), 'utf8'), m = /const CH_N = (\{[^}]*\});/.exec(src);
+  assert(m, 'CH_N not found in app.js'); assert.deepStrictEqual(new Function('return ' + m[1])(), CHAOS);
+});
+
+t('the deck is one pile in one order: the same cards come next whoever is made to take them', () => {
+  const d = stackedC(['1', '2', '3', '3x', '10', '11', '12', '9', '8']);
+  const mk = () => { const g = new Game([0, 1, 2].map(i => ({ id: 'p' + i, name: 'P' + i })), { deck: JSON.parse(JSON.stringify(d)), chaos: true }); g.startRound(); runC(g); return g; };
+  const a = mk(), b = mk();
+  for (const [g, who] of [[a, 'p2'], [b, 'p0']]) { g.hit('p1'); assert.strictEqual(runC(g), 'wait'); assert.strictEqual(g.phase, 'choose'); assert(g.choose('p1', who)); runC(g); }
+  assert.deepStrictEqual(vals(P(a, 2)), [2, 10, 11, 12], 'P2 is made to flip three');
+  assert.deepStrictEqual(vals(P(b, 0)), [3, 10, 11, 12], 'P0, in the same spot, flips the very same three');
+  assert.deepStrictEqual(a.deck.map(c => c.id), b.deck.map(c => c.id), 'and what is left of the deck is the same pile in the same order');
+  // nothing but a shuffle moves a card: a game saved and loaded, or just played on, keeps the pile as it is
+  const c = Game.load(a.dump()); assert.deepStrictEqual(c.deck.map(x => x.id), a.deck.map(x => x.id));
+  const next = a.deck[a.deck.length - 1].id; a.hit(a.current()); a.step(); assert.strictEqual(a.lastDraw.uid != null && [...a.players.flatMap(q => [...q.nums, ...q.mods, ...q.acts, ...q.hand, ...(q.bustCard ? [q.bustCard] : [])]), ...a.discard, ...a.stack.flatMap(t => [t.card, t.eff && t.eff.card].filter(Boolean))].some(x => x.id === next), true, 'the card on top is the card that gets flipped');
 });
 
 t('a Chaos card goes to a hidden hand; two at most, a third is discarded', () => {
@@ -366,7 +386,7 @@ t('Chaos hands last one round', () => {
   for (const id of ['p1', 'p2', 'p0']) { g.stay(id); runC(g); }
   assert.strictEqual(g.phase, 'roundEnd'); g.startRound(); runC(g);
   assert(g.players.every(p => p.hand.every(c => c.uid > 5)), 'old hands are gone');
-  assert.strictEqual(g.countCards(), 114);
+  assert.strictEqual(g.countCards(), 122);
 });
 
 t('classic games are untouched: no Chaos cards, the same view for everyone', () => {
@@ -395,6 +415,82 @@ t('Chaos games give Chaos awards; a slot nobody earned falls back to a classic a
   assert.strictEqual(P(n, 1).stats.shots, 0);
 });
 
+t('Shuffle: the deck is shuffled, a peeked card is forgotten, and it is still your move', () => {
+  const g = mkC(['1', '2', '3', '9']); runC(g); hold(g, 1, 'shuffle'); hold(g, 1, 'peek');
+  const before = g.deck.map(c => c.id), num = (x, y) => x - y;
+  assert.strictEqual(g.play('p1', 'peek'), true); assert.deepStrictEqual(g.view('p1').peek, { k: 'num', v: 9 });
+  assert.strictEqual(g.play('p1', 'shuffle'), true); assert.strictEqual(runC(g), 'wait');
+  assert.strictEqual(g.current(), 'p1', 'still their move');
+  assert.strictEqual(g.view('p1').peek, null); assert.strictEqual(g.view('p1').peekBy, null);
+  assert.notDeepStrictEqual(g.deck.map(c => c.id), before, 'a new order');
+  assert.deepStrictEqual(g.deck.map(c => c.id).sort(num), [...before].sort(num), 'of the same cards');
+  assert.strictEqual(P(g, 1).stats.chaos, 2);
+});
+
+t('Reverse: the turn goes the other way for the rest of the round, and it uses the turn', () => {
+  const g = mkC(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'], 4); runC(g); hold(g, 1, 'reverse');
+  assert.strictEqual(g.current(), 'p1'); assert.strictEqual(g.view('p2').dir, 1);
+  assert.strictEqual(g.play('p1', 'reverse'), true); runC(g);
+  assert.strictEqual(g.current(), 'p0', 'the player before them is next'); assert.strictEqual(g.view('p2').dir, -1);
+  assert.deepStrictEqual(vals(P(g, 1)), [1], 'no card was taken');
+  g.hit('p0'); runC(g); assert.strictEqual(g.current(), 'p3');
+  g.hit('p3'); runC(g); assert.strictEqual(g.current(), 'p2');
+  g.stay('p2'); runC(g); assert.strictEqual(g.current(), 'p1');
+  for (const id of ['p1', 'p0', 'p3']) { assert.strictEqual(g.current(), id); g.stay(id); runC(g); }
+  assert.strictEqual(g.phase, 'roundEnd'); g.startRound(); runC(g);
+  assert.strictEqual(g.dir, 1, 'a new round goes the usual way round'); assert.strictEqual(g.current(), 'p2');
+});
+
+t('Bottom: a hit that takes the bottom card of the deck and leaves the top alone', () => {
+  const g = mkC(['1', '2', '3', '9']); runC(g); hold(g, 1, 'bottom'); hold(g, 1, 'peek');
+  g.deck.unshift(g.deck.splice(g.deck.findIndex(c => c.k === 'num' && c.v === 12), 1)[0]);   // a 12 on the bottom
+  g.play('p1', 'peek');
+  const hits = P(g, 1).stats.hits, size = g.deck.length;
+  assert.strictEqual(g.play('p1', 'bottom'), true); runC(g);
+  assert.deepStrictEqual(vals(P(g, 1)), [1, 12]); assert.strictEqual(P(g, 1).stats.hits, hits + 1); assert.strictEqual(g.deck.length, size - 1);
+  assert.deepStrictEqual(g.view('p1').peek, { k: 'num', v: 9 }, 'the top card is untouched, and they still know it');
+  assert.strictEqual(g.current(), 'p2', 'it used the turn');
+  g.hit('p2'); runC(g); assert.deepStrictEqual(vals(P(g, 2)), [2, 9]);
+  // a pair from the bottom busts like any other
+  const h = mkC(['5', '2', '3']); runC(h); hold(h, 1, 'bottom');
+  h.deck.unshift(h.deck.splice(h.deck.findIndex(c => c.k === 'num' && c.v === 5), 1)[0]);
+  h.play('p1', 'bottom'); runC(h); assert.strictEqual(P(h, 1).status, 'busted');
+});
+
+t('Alter: only the player sees the top three, puts them back in any order, and it is still their move', () => {
+  const g = mkC(['1', '2', '3', '9', '8', '7']); runC(g); hold(g, 1, 'alter');
+  assert.strictEqual(g.play('p1', 'alter'), true); assert.strictEqual(runC(g), 'wait'); assert.strictEqual(g.current(), 'p1');
+  assert.deepStrictEqual(g.view('p1').alter, [{ k: 'num', v: 9 }, { k: 'num', v: 8 }, { k: 'num', v: 7 }], 'the next card first');
+  assert.strictEqual(g.view('p2').alter, null, 'nobody else sees them'); assert.strictEqual(g.view('p2').alterBy, 'p1');
+  assert.strictEqual(g.reorder('p2', [2, 1, 0]), false, 'not theirs to rearrange');
+  for (const bad of [[0, 1], [0, 0, 1], [0, 1, 3], 'x', [0, 1, 2, 2], [NaN, 1, 2]]) assert.strictEqual(g.reorder('p1', bad), false);
+  assert.strictEqual(g.reorder('p1', [2, 0, 1]), true); runC(g);
+  assert.strictEqual(g.view('p1').alter, null); assert.deepStrictEqual(g.view('p1').peek, { k: 'num', v: 7 }, 'they know the card on top');
+  assert.strictEqual(g.view('p2').peek, null); assert.strictEqual(g.current(), 'p1');
+  g.hit('p1'); runC(g); g.hit('p2'); runC(g); g.hit('p0'); runC(g);
+  assert.deepStrictEqual([vals(P(g, 1)), vals(P(g, 2)), vals(P(g, 0))], [[1, 7], [2, 9], [3, 8]], 'the cards come out in the order chosen');
+  // left unanswered, the cards stay as they were
+  const h = mkC(['1', '2', '3', '9', '8', '7']); runC(h); hold(h, 1, 'alter');
+  h.play('p1', 'alter'); h.hit('p1'); runC(h);
+  assert.deepStrictEqual(vals(P(h, 1)), [1, 9]); assert.strictEqual(h.view('p1').alter, null); assert.strictEqual(h.reorder('p1', [0, 1, 2]), false);
+});
+
+t('the newer Chaos cards count for the awards: Mastermind counts them, and a Bottom is a flip like any other', () => {
+  const g = mkC(['1', '2', '3', '9', '8', '7']); runC(g);
+  hold(g, 1, 'shuffle'); hold(g, 1, 'alter');
+  assert(g.play('p1', 'shuffle')); assert(g.play('p1', 'alter')); assert(g.reorder('p1', g.view('p1').alter.map((_, i) => i)));
+  hold(g, 1, 'bottom'); g.deck.unshift(g.deck.splice(g.deck.findIndex(c => c.k === 'num' && c.v === 12), 1)[0]);
+  const hits = P(g, 1).stats.hits; assert(g.play('p1', 'bottom')); runC(g);
+  assert.strictEqual(P(g, 1).stats.chaos, 3); assert.strictEqual(P(g, 1).stats.hits, hits + 1);
+  hold(g, 2, 'reverse'); assert.strictEqual(g.current(), 'p2'); assert(g.play('p2', 'reverse')); runC(g);
+  assert.strictEqual(P(g, 2).stats.chaos, 1);
+  while (g.phase === 'turn') { g.stay(g.current()); runC(g); }
+  assert.strictEqual(g.phase, 'roundEnd');
+  g.winner = 'p1';   // the awards are worked out for a finished game
+  const aw = g.computeAwards(), mm = aw.find(a => a.key === 'mastermind');
+  assert(mm, 'there is a Mastermind'); assert.strictEqual(mm.pid, 'p1'); assert(/3/.test(mm.stat), mm.stat);
+});
+
 t('fuzz: 1500 random Chaos games keep every invariant', () => {
   let rounds = 0, plays = 0, nopes = 0;
   for (let k = 0; k < 1500; k++) {
@@ -404,7 +500,7 @@ t('fuzz: 1500 random Chaos games keep every invariant', () => {
     g.startRound(); let guard = 0;
     for (;;) {
       assert(++guard < 20000, 'game does not end');
-      const r = g.step(); assert.strictEqual(g.countCards(), 114);
+      const r = g.step(); assert.strictEqual(g.countCards(), 122);
       for (const p of g.players) { assert(p.hand.length <= 2); assert.strictEqual(new Set(p.nums.map(c => c.v)).size, p.nums.length, 'no pair on the table'); assert(p.nums.length <= 7); }
       if (r === 'more') continue;
       if (r === 'gameOver') break;
@@ -415,7 +511,12 @@ t('fuzz: 1500 random Chaos games keep every invariant', () => {
       if (g.phase === 'choose') { assert(g.choose(pid, pick(g.view(pid).chooser.targets))); continue; }
       const card = p.hand.length && Math.random() < .5 ? pick(p.hand).v : null, others = g.players.filter(q => q !== p && q.status === 'active');
       let done = false;
-      if (card === 'peek' || card === 'dodge') done = g.play(pid, card);
+      if (['peek', 'dodge', 'shuffle', 'reverse', 'bottom'].includes(card)) done = g.play(pid, card);
+      else if (card === 'alter') {
+        done = g.play(pid, 'alter'); const mine = g.view(pid).alter; assert(mine && mine.length >= 1 && mine.length <= 3);
+        for (const id of ids) if (id !== pid) assert.strictEqual(g.view(id).alter, null);
+        if (Math.random() < .8) assert(g.reorder(pid, shuffle(mine.map((_, i) => i), Math.random)));
+      }
       else if (card === 'burn' && p.nums.length) done = g.play(pid, 'burn', { v: pick(p.nums).v });
       else if (card === 'force' && others.length) done = g.play(pid, 'force', { pid: pick(others).id });
       else if (card === 'steal') { const o = others.find(q => q.mods.length); if (o) done = g.play(pid, 'steal', { pid: o.id, item: pick(o.mods).uid }); }

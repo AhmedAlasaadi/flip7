@@ -625,7 +625,7 @@
   }
   async function chaosLesson(q) {   // each card's rule is its description in Chaos mode
     await q.say('Underneath, it is the same game. Hit, stay, do not bust.');
-    q.pose('present'); q.shot('big'); await q.deal('c', '?', { big: true, quiet: true }); await q.say('But I slipped seven Chaos cards into the deck.');
+    q.pose('present'); q.shot('big'); await q.deal('c', '?', { big: true, quiet: true }); await q.say('But I slipped eleven kinds of Chaos card into the deck.');
     await q.say('Flip one and it goes to your hand, not your score. You can hold two, and they last the round.'); await q.clear('gone');
     for (const [k, line] of [['peek', 'PEEK. Look at the top card of the deck before you decide. Only you see it.'], ['dodge', 'DODGE. Skip your turn without staying. You are still in the round.'], ['swap', 'SWAP. Trade one of your number cards for another player’s.'], ['burn', 'BURN. Destroy one of your own number cards. Less risk, fewer points.'],
       ['steal', 'STEAL. Take another player’s Second Chance or bonus card.'], ['force', 'FORCE. Make another player hit, right now.'], ['nope', 'NOPE. Cancels a Freeze, Flip Three, Swap, Steal or Force aimed at you.']]) { await q.deal('c', k, { big: true, quiet: true }); await q.say(line); await q.clear('gone'); }
@@ -635,7 +635,7 @@
     await q.say('The next card is a 10. You already have one. Hit now and you bust.'); q.drop(top); await q.wait(.35); q.pose('point');
     await q.say('Peek did not use your turn. It is still your move. Stay.', { ask: ['stay'] }); sfx.bank(); q.pose('up'); await q.clear('bank'); LES.bank += LES.round; LES.round = 0; setHud('bank');
     await q.say('Sixteen, safe. Let someone else find that 10.'); q.pose('idle'); await q.say('Burn does not use your turn either. Dodge, Swap, Steal and Force do.');
-    await q.say('Seven ways to lose a friend.'); q.shot('face'); await q.say('Trust no one.');
+    await q.say('Eleven ways to lose a friend.'); q.shot('face'); await q.say('Trust no one.');
   }
   function endLesson(kind) { hide(dlg); D.id = null; hud.hidden = true; for (const c0 of LC) { c0.mode = 'bank'; c0.tgt.copy(c0.pos); } end.querySelector('b').textContent = kind === 'chaos' ? 'End of the Chaos Edition tutorial' : 'End of the Normal Edition tutorial'; setScene('end'); show(end); }
 

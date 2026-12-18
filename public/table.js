@@ -2,7 +2,7 @@
 // server. It lives in a shadow root, so its styles (table.css) and the rest of the site's never touch.
 window.Table = (() => {
   'use strict';
-  let root = null, phone = null, g = null, logp = null, hooks = {}, M = null, seenSay = '', seenStatus = {}, logOpen = false;
+  let root = null, phone = null, g = null, logp = null, hooks = {}, M = null, seenSay = '', seenStatus = {}, logOpen = false, tmEnd = 0, tmIv = 0;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // ---------- Chaos mode cards ----------
   const CH = {
@@ -14,6 +14,9 @@ window.Table = (() => {
     force: { n: 'Force', c: '#ff5d8f', d: 'Make another player hit right now.' },
     nope: { n: 'Nope', c: '#ff4d5e', d: 'Cancels a Freeze, Flip Three, Swap, Steal or Force aimed at you. It offers itself when you need it.', react: true },
   };
+  Object.assign(CH, {
+    shuffle: { n: 'Shuffle', c: '#4f8cff' }, reverse: { n: 'Reverse', c: '#43c463' }, bottom: { n: 'Bottom', c: '#e0aa1e' }, alter: { n: 'Alter', c: '#df58d6' },
+  });
   const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const ICON = {
     peek: ic('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3" fill="currentColor"/>'),
@@ -24,6 +27,12 @@ window.Table = (() => {
     force: ic('<path d="M12 2v13M6 9l6 6 6-6"/><path d="M4 21h16" stroke-width="3"/>'),
     nope: ic('<circle cx="12" cy="12" r="9"/><path d="M5.700 5.700l12.600 12.600" stroke-width="2.800"/>'),
   };
+  Object.assign(ICON, {
+    shuffle: ic('<path d="M3 7h3c5 0 7 10 12 10h3M3 17h3c1.8 0 3.2-1.3 4.4-3M13.6 10c1.2-1.7 2.6-3 4.4-3h3"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3"/>'),
+    reverse: ic('<path d="M4 9h11a5 5 0 0 1 0 10H9"/><path d="M8 5 4 9l4 4"/>'),
+    bottom: ic('<rect x="5" y="3.5" width="14" height="3.6" rx="1.2" opacity=".55"/><rect x="5" y="9.3" width="14" height="3.6" rx="1.2" opacity=".55"/><rect x="4" y="15.1" width="16" height="5.4" rx="1.4" fill="currentColor"/>'),
+    alter: ic('<rect x="2.5" y="9" width="5" height="10" rx="1.2"/><rect x="9.5" y="9" width="5" height="10" rx="1.2"/><rect x="16.5" y="9" width="5" height="10" rx="1.2"/><path d="M6 5.5c3.5-2.5 8.5-2.5 12 0M15.2 3.2l2.8 2.3-3.4 1.2"/>'),
+  });
   // ---------- card faces, drawn as the live game draws them ----------
   const HUES = [200, 30, 95, 330, 175, 265, 12, 215, 140, 290, 50, 350, 235];
   const mixc = (hex, to, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - t) + to * t).toString(16).padStart(2, '0')).join('');
@@ -44,7 +53,7 @@ window.Table = (() => {
       : tx(34, 22, '#fff', v === 'flip3' ? '×3' : '♥') + tx(46.2, 6.75, '#fff', v === 'flip3' ? 'FLIP' : 'SECOND', 0.14) + tx(53.3, 6.75, '#fff', v === 'flip3' ? 'THREE' : 'CHANCE', 0.14))),
     // A Chaos card: the same card as Freeze and friends, in its own colour, with a dark name plate so the family is easy to tell apart.
     c: k => k === '?' ? cf(`<rect width="50" height="70" rx="8.5" fill="url(#g-q) #2c1b52"/><rect x="3" y="3" width="44" height="64" rx="5.5" fill="url(#p-chs) none"/><rect x="1.5" y="1.5" width="47" height="67" rx="7" fill="none" stroke="#c77dff" stroke-width="3"/>${tx(46, 31, '#c77dff', '?')}`)
-      : cf(`<rect width="50" height="70" rx="8.5" fill="url(#g-${k}) ${CH[k].c}"/><rect x="3" y="3" width="44" height="64" rx="5.5" fill="url(#p-chs) none"/><path d="M3 48h44v13.500a5.500 5.500 0 0 1-5.500 5.500h-33a5.500 5.500 0 0 1-5.500-5.500z" fill="#150d2f"/>${RIM}<svg x="11.500" y="11" width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" style="color:#fff">${ICON[k].replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>${tx(60.800, 9.200, '#fff', CH[k].n.toUpperCase(), 0.5)}`),
+      : cf(`<rect width="50" height="70" rx="8.5" fill="url(#g-${k}) ${CH[k].c}"/><rect x="3" y="3" width="44" height="64" rx="5.5" fill="url(#p-chs) none"/><path d="M3 48h44v13.500a5.500 5.500 0 0 1-5.500 5.500h-33a5.500 5.500 0 0 1-5.500-5.500z" fill="#150d2f"/>${RIM}<svg x="11.500" y="11" width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" style="color:#fff">${ICON[k].replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>${tx(60.800, CH[k].n.length > 5 ? 7.6 : 9.200, '#fff', CH[k].n.toUpperCase(), CH[k].n.length > 5 ? 0.3 : 0.5)}`),
     back: cf('<rect width="50" height="70" rx="8.5" fill="#fff"/><rect x="3.5" y="3.5" width="43" height="63" rx="5" fill="url(#p-back) #5a3fd6"/>'),
   };
   const chCard = (k, cls = '', i = 0) => `<span class="cd ch ${cls}" style="--c:${k === '?' ? '#c77dff' : CH[k].c};${lay(i)}">${FACE.c(k)}</span>`;
@@ -273,10 +282,12 @@ window.Table = (() => {
       if (b.dataset.a === 'log') return setLog(!logOpen);
       if (b.dataset.act) return hooks[b.dataset.act] && hooks[b.dataset.act]();
       if (b.dataset.hc) return hooks.card && hooks.card(b.dataset.hc);
-      if (b.dataset.a) return hooks[b.dataset.a] && hooks[b.dataset.a]();
+      if (b.dataset.a) return hooks[b.dataset.a] && hooks[b.dataset.a](b.dataset.pid);
+      if (b.classList.contains('kick') && !b.classList.contains('pick')) return hooks.kick && hooks.kick(b.dataset.pid);
       if (b.classList.contains('pick')) return hooks.target && hooks.target(b.dataset.pid);
     });
     if (!mount.wired) { mount.wired = true; addEventListener('resize', fit); }
+    clearInterval(tmIv); tmIv = setInterval(() => { const e = tmEnd && g && g.querySelector('.tm'); if (e) e.textContent = Math.max(0, Math.ceil((tmEnd - performance.now()) / 1000)) + 's'; }, 250);   // the seconds left on the turn timer
     fit();
   }
   function render(m) {
@@ -292,19 +303,22 @@ window.Table = (() => {
     const hd = (p, big) => `<div class="hd"><span class="avw">${p.av}</span>${p.nm}${p.dealer ? '<span class="dl" title="Dealer">D</span>' : ''}<span class="tot">${big ? `Total <b>${p.total}</b>` : p.total}</span></div>`;
     // my Chaos cards are a small stack in my panel; tapping it opens them with what each one does
     const tray = !m.over && m.hand.length ? `<button class="tray" data-a="tray" aria-label="You hold ${m.hand.length} Chaos card${m.hand.length > 1 ? 's' : ''}. Tap to bring ${m.hand.length > 1 ? 'them' : 'it'} out">${m.hand.length > 1 ? `<span class="tc under">${chCard('?')}</span>` : ''}<span class="tc">${chCard('?')}</span><b class="tn">${m.hand.length}</b></button>` : '';
-    const acts = m.canAct ? `<button data-act="hit">HIT</button><button class="stay" data-act="stay">STAY</button>` : `<div class="wait">${esc(m.wait)}</div>`;
+    // while the game waits on a player who is away, the host is offered the way to remove them
+    const acts = m.canAct ? `<button data-act="hit">HIT</button><button class="stay" data-act="stay">STAY</button>` : m.kick ? `<div class="wait"><span>${esc(m.kick.name)} is away</span><button class="kb" data-a="kick" data-pid="${esc(m.kick.pid)}">Kick</button></div>` : `<div class="wait">${esc(m.wait)}</div>`;
+    tmEnd = m.timer ? performance.now() + m.timer.left : 0;
+    const tm = m.timer ? `<em class="tm${m.timer.mine ? ' mine' : ''}">${Math.ceil(m.timer.left / 1000)}s</em>` : '';
     g.innerHTML = `
-      <div class="top"><span class="brand">FLIP<span>7</span></span><span class="chip">Round <b>${m.round}</b></span><span class="chip">Goal <b>${m.goal}</b></span><span class="sp"></span><button class="snd q" data-a="rules" aria-label="How to play">?</button><button class="snd${m.sound ? '' : ' off'}" data-a="snd" aria-label="Sound"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4Z" fill="#fff"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M17 9l5 6M22 9l-5 6"/></svg></button><button class="snd q" data-a="leave" aria-label="Leave the game">✕</button></div>
+      <div class="top"><span class="brand">FLIP<span>7</span></span><span class="chip">Round <b>${m.round}</b>${m.rev ? `<i class="rv" title="The turn goes the other way">${ICON.reverse}</i>` : ''}</span><span class="chip">Goal <b>${m.goal}</b></span><span class="sp"></span><button class="snd q" data-a="rules" aria-label="How to play">?</button><button class="snd${m.sound ? '' : ' off'}" data-a="snd" aria-label="Sound"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4Z" fill="#fff"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M17 9l5 6M22 9l-5 6"/></svg></button><button class="snd q" data-a="leave" aria-label="Leave the game">✕</button></div>
       <div class="me seat ${cls(me, 0)}" data-pi="0"><div class="in">${hd(me, true)}
         <div class="nums">${row(me) || '<span class="hint">No cards yet</span>'}</div>
         <div class="ft">${tray}<span class="rs"><small>This round</small>${me.score}</span></div>
       </div>${fx(me)}</div>
       <div class="mid"><div class="deck"><span class="cd back">${FACE.back}</span><span class="cd back">${FACE.back}</span><span class="cd back">${FACE.back}</span><b class="cnt${m.deck <= 10 ? ' low' : ''}">${m.deck}<small>left</small></b>${m.peek && !m.over ? `<div class="pk${m.peek.mine ? ' mine' : ''}">${m.peek.mine && m.peek.c ? other(m.peek.c).replace(' new', '') : ''}<em>${ICON.peek}</em></div>` : ''}</div>
-        <button class="say${fresh ? ' pop' : ''}" data-a="log" aria-label="Open the log"><b>${esc(m.say[0])}</b>${esc(m.say[1])}<i class="lg">Log ▾</i></button></div>
-      <div class="others" style="--cols:${cols}">${others.map((p, i) => `<button class="tile seat ${cls(p, i + 1)}${p.turn ? ' turn' : ''}${p.pick ? ' pick' : ''}" data-pid="${esc(p.id)}" data-pi="${i + 1}"><div class="in">${hd(p)}
+        <button class="say${fresh ? ' pop' : ''}" data-a="log" aria-label="Open the log"><b>${esc(m.say[0])}${tm}</b>${esc(m.say[1])}<i class="lg">Log ▾</i></button></div>
+      <div class="others" style="--cols:${cols}">${others.map((p, i) => `<button class="tile seat ${cls(p, i + 1)}${p.turn ? ' turn' : ''}${p.pick ? ' pick' : ''}${p.kick ? ' kick' : ''}" data-pid="${esc(p.id)}" data-pi="${i + 1}"><div class="in">${hd(p)}
         <div class="nums">${row(p)}</div>
         <div class="ft"><span class="pips">${'<i></i>'.repeat(p.handN)}</span><span class="rs">${p.status === 'active' ? p.score : ''}</span></div>
-      </div>${fx(p)}</button>`).join('')}</div>
+      </div>${fx(p)}${p.tag ? `<span class="afkb">${p.tag}${p.kick ? ' · tap to kick' : ''}</span>` : ''}</button>`).join('')}</div>
       <div class="acts">${acts}</div>`;
     const kind = t => t === 'bust' ? 'r' : t === 'freeze' ? 'b' : t === 'stay' || t === 'flip7' || t === 'win' ? 'g' : t === 'chaos' || t === 'nope' ? 'p' : '';
     logp.innerHTML = `<button class="lh" data-a="log"><b>Log</b><span>Close ▾</span></button>${[...m.log].reverse().map(e => e.type === 'round' ? `<div class="sep">${esc(e.text)}</div>` : `<div class="ln ${kind(e.type)}">${esc(e.text)}</div>`).join('')}`;
@@ -313,6 +327,6 @@ window.Table = (() => {
     for (const e of evs) if (e.t === 'card') drawCard(e);
     try { play(evs.filter(e => e.t !== 'card' && (e.pi == null || e.pi >= 0) && (e.a == null || (e.a >= 0 && e.b >= 0)))); } catch (err) { console.error('table effect', err); }   // an effect must never stop the table from updating
   }
-  function unmount() { root = phone = g = logp = null; M = null; }
+  function unmount() { root = phone = g = logp = null; M = null; clearInterval(tmIv); tmEnd = 0; }
   return { mount, update: render, unmount, mounted: () => !!phone };
 })();

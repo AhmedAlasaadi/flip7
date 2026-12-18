@@ -530,6 +530,12 @@ body.in-cer #callout { display: none; }
 .chaosm { text-align: left; } .chhead { display: flex; gap: 14px; align-items: center; --cw: 62px; margin-bottom: 14px; } .chhead h2 { margin: 0 0 2px; } .chhead .sub { margin: 0; }
 .chq { color: var(--mute); margin: 10px 0 8px; font-size: .95rem; } .chrow { display: flex; flex-wrap: wrap; gap: 8px; --cw: 46px; }
 .chpick { background: none; padding: 4px; border-radius: 11px; box-shadow: inset 0 0 0 2px var(--line); } .chpick:active { transform: scale(.94); }
+/* Alter: the next cards of the deck in a row, the one coming first on the left */
+.altrow { justify-content: center; gap: 12px; --cw: 62px; margin-top: 14px; }
+.altrow .chpick { display: grid; justify-items: center; gap: 6px; padding: 7px 7px 6px; color: var(--mute); transition: transform .15s, box-shadow .15s; }
+.altrow .chpick small { font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.altrow .chpick.sel { box-shadow: inset 0 0 0 3px #df58d6, 0 0 18px #df58d688; transform: translateY(-6px); color: #fff; }
+.chn { color: var(--mute); font-weight: 700; }
 .chgrp { margin-top: 12px; } .chwho { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; } .chlist { display: grid; gap: 8px; } .chlist .btn { justify-content: flex-start; } .chlist .chwho { margin: 0; }
 .nopem { text-align: center; --cw: 74px; } .nopem .card { margin: 0 auto 12px; } .nopem .row { margin-top: 0; }
 .nopebar { height: 6px; border-radius: 6px; background: #0006; overflow: hidden; margin: 14px 0; } .nopebar i { display: block; height: 100%; background: var(--red); transform-origin: left; animation: nopedrain 8s linear both; }
@@ -565,3 +571,33 @@ body.chaos.my-turn .felt { border-color: #c9adff; box-shadow: inset 0 0 60px #c9
 @keyframes fcout { from { transform: translate(var(--fx), var(--fy)) scale(.14) rotate(-28deg); opacity: 0; } }
 @media (orientation: landscape) and (max-height: 480px) { .fc { flex-direction: row; text-align: left; flex-wrap: wrap; --cw: 64px; } .fc h3 { flex: 1; } .fc p { flex: 1 1 100%; } .overlay.hand { gap: 8px; } }
 @media (prefers-reduced-motion: reduce) { .fc, .fclose { animation: none; } }
+
+/* ---------- the turn timer: a bar along the top edge, over the table and any dialog ---------- */
+#tbar { position: fixed; left: 0; right: 0; top: 0; height: 5px; z-index: 35; background: #0007; pointer-events: none; }
+#tbar i { display: block; height: 100%; transform-origin: left center; background: #2ee6c5; }
+#tbar.mine { height: 9px; } #tbar.mine i { box-shadow: 0 0 14px currentColor; }
+@keyframes tbar { 0% { transform: scaleX(1); background: #2ee6c5; color: #2ee6c5; } 55% { background: #ffd23f; color: #ffd23f; } 100% { transform: scaleX(0); background: #ff4d5e; color: #ff4d5e; } }
+/* the host's way to remove a player in the lobby */
+.plist li .kickx { flex: none; margin-left: 8px; width: 30px; height: 30px; border-radius: 50%; padding: 0; background: #ffffff14; color: #ffb3bd; font-size: .85rem; font-weight: 800; box-shadow: inset 0 0 0 2px #ff4d5e66; }
+.plist li .kickx:active { transform: scale(.9); }
+/* Alter: what everyone holds, under the cards being put in order (beside them on a phone held sideways) */
+.altgo { width: 100%; margin-top: 16px; }
+.altwho { margin-top: 16px; padding-top: 12px; border-top: 2px solid var(--line); }
+.altwho h3 { margin: 0 0 8px; font-size: .78rem; letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
+.altwho ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.altwho li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 12px; background: #ffffff0d; }
+.altwho li.me { box-shadow: inset 0 0 0 2px #df58d688; }
+.altn { flex: 0 0 46%; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.altn small { display: block; font-size: .7rem; font-weight: 600; color: var(--mute); white-space: normal; }
+.altc { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.altc b { min-width: 1.75em; height: 2.15em; padding: 0 .3em; border-radius: 6px; display: grid; place-items: center; font-size: .86rem; font-weight: 800; }
+.altc b.n { background: hsl(var(--h), 90%, 92%); color: hsl(var(--h), 75%, 36%); }
+.altc b.m { background: #ffd23f; color: #5b3b00; } .altc b.s { background: #8d4bf0; color: #fff; }
+.altc i { font-style: normal; font-size: .8rem; color: var(--mute); }
+@media (orientation: landscape) and (max-height: 520px) {
+  .modal.alterm { max-width: 760px; padding: 14px 18px; }
+  .alterm .chhead { margin-bottom: 4px; }
+  .altbody { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: start; }
+  .altrow { --cw: 50px; margin-top: 6px; } .altgo { margin-top: 10px; }
+  .altwho { margin-top: 0; padding-top: 0; border-top: 0; max-height: 52dvh; overflow: auto; }
+}

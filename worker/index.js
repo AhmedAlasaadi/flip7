@@ -14,6 +14,8 @@ export class RoomDO extends DurableObject {
       stepMs: env.STEP_MS ? Number(env.STEP_MS) : undefined,
       awayMs: env.AWAY_MS ? Number(env.AWAY_MS) : undefined,
       nopeMs: env.NOPE_MS ? Number(env.NOPE_MS) : undefined,
+      idleMs: env.AFK_MS ? Number(env.AFK_MS) : undefined,
+      secMs: env.SEC_MS ? Number(env.SEC_MS) : undefined,
       leadMs: env.LEAD_MS ? Number(env.LEAD_MS) : undefined,
       awardMs: env.AWARD_MS ? Number(env.AWARD_MS) : undefined,
       onSave: snap => { this.ctx.storage.put('room', snap); },

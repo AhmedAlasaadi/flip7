@@ -2,11 +2,13 @@
 // Flip 7 rules engine. Pure game logic, no networking.
 // Deck (94): numbers 0-12 (one 0, then N copies of each N), +2 +4 +6 +8 +10, x2,
 // 3x Freeze, 3x Flip Three, 3x Second Chance.
-// Chaos mode adds twenty Chaos cards. They go to a hidden hand (two at most, for the round) instead of the table:
-// Peek and Burn leave it your move, Dodge, Swap, Steal and Force use your turn, and Nope answers a Freeze,
+// Chaos mode adds 28 Chaos cards, a fixed number of each. They go to a hidden hand (two at most, for the round) instead of the table:
+// Peek, Burn, Shuffle and Alter leave it your move; Dodge, Swap, Steal, Force, Reverse and Bottom use your turn; Nope answers a Freeze,
 // Flip Three, Swap, Steal or Force that another player aims at you.
-const CHAOS = { peek: 3, dodge: 3, swap: 3, burn: 2, steal: 3, force: 3, nope: 3 };
-const CHAOS_NAME = { peek: 'Peek', dodge: 'Dodge', swap: 'Swap', burn: 'Burn', steal: 'Steal', force: 'Force', nope: 'Nope', freeze: 'Freeze', flip3: 'Flip Three' };
+// The deck is one pile in one order. It is shuffled when the game starts, when it runs out (the discards come back) and when someone
+// plays Shuffle, and at no other time: the next card is the same card whoever takes it.
+const CHAOS = { peek: 3, dodge: 3, swap: 3, burn: 2, steal: 3, force: 3, nope: 3, shuffle: 2, reverse: 2, bottom: 2, alter: 2 };
+const CHAOS_NAME = { peek: 'Peek', dodge: 'Dodge', swap: 'Swap', burn: 'Burn', steal: 'Steal', force: 'Force', nope: 'Nope', shuffle: 'Shuffle', reverse: 'Reverse', bottom: 'Bottom', alter: 'Alter', freeze: 'Freeze', flip3: 'Flip Three' };
 
 function buildDeck(chaos) {
   const d = [];
@@ -76,6 +78,8 @@ class Game {
     this.peek = null;      // who is looking at the top card of the deck (Chaos)
     this.cast = null;      // the last Chaos card played, for the clients' banner
     this.forced = null;    // a Force in flight: who made whom hit
+    this.dir = 1;          // which way the turn goes round the table; Reverse flips it for the rest of the round
+    this.alter = null;     // who is rearranging the top cards of the deck (Alter)
     this.seq = 0;
     this.log = [];
   }
@@ -104,7 +108,7 @@ class Game {
     this.flip7By = null;
     this.outOfCards = false;
     this.lastDraw = null;
-    this.peek = null; this.forced = null;
+    this.peek = null; this.forced = null; this.dir = 1; this.alter = null;
     this.phase = 'auto';
     this.say('round', `Round ${this.round} — ${this.players[this.dealer].name} deals`, this.players[this.dealer].id);
     return true;
@@ -116,14 +120,17 @@ class Game {
     if (!this.discard.length) return false;
     this.deck = shuffle(this.discard, this.rng);
     this.discard = [];
+    this.peek = null; this.alter = null;
     this.say('reshuffle', 'Deck ran out — discards reshuffled');
     return true;
   }
 
-  draw() {
+  // The top card of the deck, or the bottom one (the Bottom card). The top is the end of the list.
+  draw(bottom) {
     if (!this.refill()) return null;
-    this.peek = null;
-    const c = this.deck.pop();
+    this.alter = null;
+    const c = bottom ? this.deck.shift() : this.deck.pop();
+    if (!bottom || !this.deck.length) this.peek = null;   // a peeked top card is still the top card after a pull from the bottom
     c.uid = ++this.uid;
     return c;
   }
@@ -135,7 +142,7 @@ class Game {
   nextActive(from) {
     const n = this.players.length;
     for (let i = 1; i <= n; i++) {
-      const idx = (from + i) % n;
+      const idx = ((from + i * this.dir) % n + n) % n;
       if (this.isActive(idx)) return idx;
     }
     return -1;
@@ -266,14 +273,15 @@ class Game {
     const ti = a.pid == null ? -1 : this.players.findIndex(q => q.id === a.pid), t = this.players[ti];
     const other = ti >= 0 && ti !== pi && t.status === 'active';
     let eff = null;
-    if (k === 'peek') { if (!this.refill()) return false; }
+    if (k === 'peek' || k === 'shuffle' || k === 'alter' || k === 'bottom') { if (!this.refill()) return false; }
     else if (k === 'burn') { if (!p.nums.some(c => c.v === a.v)) return false; }
     else if (k === 'swap') { if (!other || !this.canSwap(p, t, a.take, a.give)) return false; eff = { kind: 'swap', by: pi, to: ti, take: a.take, give: a.give }; }
     else if (k === 'steal') { if (!other || !this.canSteal(p, t, a.item)) return false; eff = { kind: 'steal', by: pi, to: ti, item: a.item }; }
     else if (k === 'force') { if (!other) return false; eff = { kind: 'force', by: pi, to: ti }; }
-    else if (k !== 'dodge') return false;
+    else if (k !== 'dodge' && k !== 'reverse') return false;
     this.discard.push(p.hand.splice(hi, 1)[0]);
     p.stats.chaos++;
+    this.alter = null;
     this.cast = { n: ++this.seq, k, byId: p.id, toId: eff ? t.id : null };
     if (k === 'peek') {
       this.peek = { pi };
@@ -285,10 +293,42 @@ class Game {
       this.say('chaos', `${p.name} plays Burn and destroys their ${a.v}`, p.id);
       return true;            // still their move
     }
+    if (k === 'shuffle') {
+      shuffle(this.deck, this.rng);
+      this.peek = null;       // whatever anyone knew about the top card is gone
+      this.say('chaos', `${p.name} plays Shuffle and the deck is shuffled`, p.id);
+      return true;            // still their move
+    }
+    if (k === 'alter') {
+      this.alter = { pi, n: Math.min(3, this.deck.length) };
+      this.say('chaos', `${p.name} plays Alter and looks at the top ${this.alter.n === 1 ? 'card' : this.alter.n + ' cards'}`, p.id);
+      return true;            // still their move
+    }
     this.needNext = true;
     this.phase = 'auto';
-    if (k === 'dodge') this.say('chaos', `${p.name} plays Dodge and skips this turn`, p.id);
+    if (k === 'bottom') {     // a hit like any other, from the other end of the deck
+      p.stats.hits++;
+      if (p.nums.length >= 4) p.stats.riskyHits++;
+      this.hitBy = { pi, risky: p.nums.length >= 4 };
+      this.stack.push({ t: 'deal', pi, bottom: true });
+      this.say('chaos', `${p.name} plays Bottom and takes the bottom card`, p.id);
+    } else if (k === 'reverse') {
+      this.dir = -this.dir;
+      this.say('chaos', `${p.name} plays Reverse and the turn goes the other way`, p.id);
+    } else if (k === 'dodge') this.say('chaos', `${p.name} plays Dodge and skips this turn`, p.id);
     else { this.say('chaos', `${p.name} plays ${CHAOS_NAME[k]} on ${t.name}`, t.id); this.aim(eff); }
+    return true;
+  }
+
+  // The answer to Alter: the top cards go back in the order asked for. `order` lists them by where they were, the top card being 0.
+  reorder(pid, order) {
+    if (this.phase !== 'turn' || !this.alter || this.alter.pi !== this.turn || this.players[this.turn].id !== pid) return false;
+    const n = this.alter.n, top = this.deck.slice(-n).reverse();
+    if (!Array.isArray(order) || order.length !== n || [...order].sort().join() !== top.map((_, i) => i).join()) return false;
+    this.deck.splice(this.deck.length - n, n, ...order.map(i => top[i]).reverse());
+    this.alter = null;
+    this.peek = { pi: this.turn };   // they know what is on top now
+    this.say('chaos', `${this.players[this.turn].name} puts the top ${n === 1 ? 'card' : 'cards'} back`, pid);
     return true;
   }
 
@@ -349,7 +389,7 @@ class Game {
       if (top.t === 'deal') {
         this.stack.pop();
         if (!this.isActive(top.pi)) continue;
-        const c = this.draw();
+        const c = this.draw(top.bottom);
         if (!c) { this.outOfCards = true; continue; }
         this.give(top.pi, c, null);
         return 'more';
@@ -409,6 +449,7 @@ class Game {
   hit(pid) {
     if (this.phase !== 'turn' || this.players[this.turn].id !== pid) return false;
     this.needNext = true;
+    this.alter = null;
     const hp = this.players[this.turn];
     hp.stats.hits++;
     if (hp.nums.length >= 4) hp.stats.riskyHits++;
@@ -423,6 +464,7 @@ class Game {
     const p = this.players[this.turn];
     p.status = 'stayed';
     p.stats.stays++;
+    this.alter = null;
     this.needNext = true;
     this.phase = 'auto';
     this.say('stay', `${p.name} stays and banks ${scoreOf(p)}`, p.id);
@@ -448,7 +490,7 @@ class Game {
       if (t.pending) this.discard.push(...t.pending);
     }
     this.stack = [];
-    this.peek = null; this.forced = null;
+    this.peek = null; this.forced = null; this.alter = null;
     for (const p of this.players) {
       p.roundScore = scoreOf(p);
       p.total += p.roundScore;
@@ -485,6 +527,7 @@ class Game {
     g.rng = Math.random;
     // games saved before Chaos mode existed
     g.chaos = !!g.chaos; g.peek = g.peek || null; g.cast = g.cast || null; g.forced = g.forced || null;
+    g.dir = g.dir === -1 ? -1 : 1; g.alter = g.alter || null;
     for (const p of g.players) { p.hand = p.hand || []; for (const k of ['chaos', 'nopes', 'steals', 'snipes', 'kings', 'shots']) p.stats[k] = p.stats[k] || 0; }
     return g;
   }
@@ -545,12 +588,13 @@ class Game {
     return n;
   }
 
-  // What one player is shown. Their own Chaos hand and their own Peek are private; of the others they see only how many cards are held.
+  // What one player is shown. Their own Chaos hand, their own Peek and their own Alter are private; of the others they see only how many cards are held.
   view(viewerId) {
     const top = this.stack[this.stack.length - 1];
     const pub = c => ({ uid: c.uid, k: c.k, v: c.v });
     const ld = this.lastDraw, ldPid = ld ? this.players[ld.pi].id : null;
     const peeker = this.peek ? this.players[this.peek.pi].id : null, deckTop = this.deck[this.deck.length - 1];
+    const alterer = this.alter ? this.players[this.alter.pi].id : null;
     let chooser = null;
     let nope = null;
     if (this.phase === 'nope') nope = { pid: this.players[top.eff.to].id, byId: this.players[top.eff.by].id, kind: top.eff.kind };
@@ -564,6 +608,9 @@ class Game {
       turnId: this.phase === 'turn' ? this.players[this.turn].id : null,
       chooser, nope, cast: this.cast,
       peekBy: peeker, peek: peeker && peeker === viewerId && deckTop ? { k: deckTop.k, v: deckTop.v } : null,
+      // Alter: the top cards, the next one first, for the player rearranging them and nobody else
+      alterBy: alterer, alter: alterer && alterer === viewerId ? this.deck.slice(-this.alter.n).reverse().map(c => ({ k: c.k, v: c.v })) : null,
+      dir: this.dir,
       flip3: f3 ? { pid: this.players[f3.pi].id, left: f3.left, pending: f3.pending.map(pub) } : null,
       deck: this.deck.length, discard: this.discard.length,
       lastDraw: ld ? { uid: ld.uid, k: ld.k, v: ld.k === 'chaos' && ldPid !== viewerId ? null : ld.v, pid: ldPid } : null,

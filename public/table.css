@@ -298,6 +298,15 @@
   .tile.pick { opacity: 1; border-color: var(--pink) !important; box-shadow: 0 0 0 3px #ff5d8f55 !important; cursor: pointer; }
   .top { font-size: clamp(11px, min(2.1cqh, 3.5cqw), 15px); gap: 1.6cqw; }   /* three round buttons instead of the play test's one: let the bar shrink with the width */
   .top .snd.q { font-weight: 900; font-size: 1.05em; color: #fff; }
+  /* the turn timer's seconds, beside the name of whoever is playing */
+  .say .tm { display: inline-block; margin-left: .5em; padding: .05em .5em; border-radius: 99px; background: #ffffff1f; color: #fff; font-style: normal; font-size: .78em; font-weight: 700; vertical-align: .08em; font-variant-numeric: tabular-nums; }
+  .say .tm.mine { background: #ffd23f; color: #3a2600; }
+  /* a player who is away, and for the host the way to remove them */
+  .tile .afkb { position: absolute; left: 50%; bottom: 7%; translate: -50% 0; z-index: 6; padding: .22em .7em; border-radius: 99px; background: #10183fee; color: #ffb3bd; font-size: clamp(9px, 7cqw, 12px); font-weight: 800; letter-spacing: .06em; white-space: nowrap; box-shadow: 0 0 0 2px #ff4d5e99; pointer-events: none; }
+  .tile.kick { opacity: 1; cursor: pointer; } .tile.kick .afkb { background: #ff4d5e; color: #fff; box-shadow: 0 0 0 2px #fff6; }
+  .acts .wait .kb { flex: none; margin-left: .8em; padding: .35em 1em; border-radius: 99px; background: #ff4d5e; color: #fff; font: inherit; font-weight: 800; }
+  .acts .wait:has(.kb) { display: flex; align-items: center; justify-content: center; }
+  .top .chip .rv { display: inline-flex; vertical-align: -.16em; margin-left: .35em; color: #5be07f; } .top .chip .rv svg { display: block; width: 1.05em; height: 1.05em; }
   .acts .wait { min-height: 2.4em; }
   /* my Chaos cards: a stack in my panel that opens */
   .tray { position: relative; display: block; flex: none; padding: 0; background: none; height: 25cqh; aspect-ratio: 5/7; margin: -4cqh 0 0 2.5cqw; }
